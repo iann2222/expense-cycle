@@ -57,17 +57,21 @@ function loadSettings(): SettingsV1 {
 
     return {
       ...defaultSettings,
-      ...parsed,
+      themeMode: parsed.themeMode === "light" ? "light" : defaultSettings.themeMode,
+      defaultViewMode: parsed.defaultViewMode === "monthly" || parsed.defaultViewMode === "yearly"
+        ? parsed.defaultViewMode : defaultSettings.defaultViewMode,
+      defaultSortKey: parsed.defaultSortKey === "name" || parsed.defaultSortKey === "amount"
+        ? parsed.defaultSortKey : defaultSettings.defaultSortKey,
+      defaultSortOrder: parsed.defaultSortOrder === "desc" ? "desc" : defaultSettings.defaultSortOrder,
       // 數字欄位做保護（避免 localStorage 被亂寫）
       statusWindowDays: clampReminderDays(
-        Number(parsed.statusWindowDays ?? defaultSettings.statusWindowDays)
+        typeof parsed.statusWindowDays === "number" ? parsed.statusWindowDays : defaultSettings.statusWindowDays
       ),
       alertDays: clampReminderDays(
-        Number(parsed.alertDays ?? defaultSettings.alertDays)
+        typeof parsed.alertDays === "number" ? parsed.alertDays : defaultSettings.alertDays
       ),
-      showWeekdayInDayPicker: Boolean(
-        parsed.showWeekdayInDayPicker ?? defaultSettings.showWeekdayInDayPicker
-      ),
+      showWeekdayInDayPicker: typeof parsed.showWeekdayInDayPicker === "boolean"
+        ? parsed.showWeekdayInDayPicker : defaultSettings.showWeekdayInDayPicker,
     };
   } catch {
     return defaultSettings;
