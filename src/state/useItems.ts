@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SubscriptionItem } from "../types/models";
-import { addDaysISO_UTC8, isISODate, todayISO_UTC8 } from "../utils/dates";
+import { addDaysISO_UTC8, isISODate, todayISO_UTC8 } from "../utils/dates.ts";
 
 export const DB_NAME = "expense-cycle-db";
 export const STORE_NAME = "items";
@@ -175,6 +175,11 @@ export function validateBackupPayload(payload: unknown): SubscriptionItem[] {
   return items;
 }
 
+export function shouldPurge(item: SubscriptionItem, today: string) {
+  return isISODate(item.deletedAtISO) && isISODate(item.purgeAfterISO) &&
+    item.deletedAtISO <= item.purgeAfterISO && item.purgeAfterISO < today;
+}
+
 export function useItems() {
   const [items, setItems] = useState<SubscriptionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,10 +194,7 @@ export function useItems() {
         const today = todayISO_UTC8();
         const all = await getAllItems();
 
-        const expired = all.filter((it) =>
-          isISODate(it.deletedAtISO) && isISODate(it.purgeAfterISO) &&
-          it.deletedAtISO <= it.purgeAfterISO && it.purgeAfterISO < today
-        );
+        const expired = all.filter((it) => shouldPurge(it, today));
         if (expired.length > 0) {
           await writeItems((store) => {
             for (const item of expired) store.delete(item.id);

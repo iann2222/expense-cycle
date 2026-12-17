@@ -1,7 +1,7 @@
 // src/utils/recurrence.ts
 import type { SubscriptionItem } from "../types/models";
 
-import { daysInMonth, isISODate, parseISO, toISO, type ISODate } from "./dates";
+import { daysInMonth, isISODate, parseISO, toISO, type ISODate } from "./dates.ts";
 
 /**
  * 月底對齊：如果目標月沒有該日，改用該月最後一天
