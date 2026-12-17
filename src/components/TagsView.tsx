@@ -158,6 +158,7 @@ export function TagsView({
   const [open, setOpen] = React.useState(false);
   const [currentTag, setCurrentTag] = React.useState<string>("");
   const [newName, setNewName] = React.useState<string>("");
+  const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   const [removeConfirmOpen, setRemoveConfirmOpen] = React.useState(false);
@@ -179,6 +180,7 @@ export function TagsView({
   function openEditor(tag: string) {
     setCurrentTag(tag);
     setNewName(tag);
+    setError("");
     setOpen(true);
   }
 
@@ -192,9 +194,10 @@ export function TagsView({
     setBusy(true);
     try {
       await onRenameTag(currentTag, next);
-      const c = tagColors[currentTag];
-      if (c && !tagColors[next]) onSetTagColor(next, c);
       setOpen(false);
+    } catch (cause) {
+      setRemoveConfirmOpen(false);
+      setError(`標籤操作失敗：${String(cause)}`);
     } finally {
       setBusy(false);
     }
@@ -211,6 +214,9 @@ export function TagsView({
       await onRemoveTag(pendingRemoveTag);
       setRemoveConfirmOpen(false);
       setOpen(false);
+    } catch (cause) {
+      setRemoveConfirmOpen(false);
+      setError(`標籤操作失敗：${String(cause)}`);
     } finally {
       setBusy(false);
     }
@@ -367,6 +373,7 @@ export function TagsView({
       >
         <DialogTitle>編輯標籤</DialogTitle>
         <DialogContent>
+          {error && <Typography color="error">{error}</Typography>}
           <Typography variant="body2" color="text.secondary">
             標籤：{currentTag}
           </Typography>

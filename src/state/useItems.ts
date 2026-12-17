@@ -28,44 +28,45 @@ async function getAllItems(): Promise<SubscriptionItem[]> {
     const tx = db.transaction(STORE_NAME, "readonly");
     const store = tx.objectStore(STORE_NAME);
     const req = store.getAll();
+    db.close();
 
     req.onsuccess = () => resolve(req.result as SubscriptionItem[]);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function putItem(item: SubscriptionItem): Promise<void> {
+async function writeItems(write: (store: IDBObjectStore) => void): Promise<void> {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(item);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("資料寫入已中止"));
+      try {
+        write(tx.objectStore(STORE_NAME));
+      } catch (error) {
+        // A synchronous request error must also roll back preceding writes.
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
 }
 
-async function deleteItem(id: string): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+function putItem(item: SubscriptionItem) {
+  return writeItems((store) => store.put(item));
 }
 
-async function replaceAllItems(items: SubscriptionItem[]): Promise<void> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
+function deleteItem(id: string) {
+  return writeItems((store) => store.delete(id));
+}
 
-    store.clear();
+function writeBatch(items: SubscriptionItem[], replace = false) {
+  return writeItems((store) => {
+    if (replace) store.clear();
     for (const item of items) store.put(item);
-
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
   });
 }
 
@@ -193,7 +194,9 @@ export function useItems() {
           it.deletedAtISO <= it.purgeAfterISO && it.purgeAfterISO < today
         );
         if (expired.length > 0) {
-          await Promise.all(expired.map((it) => deleteItem(it.id)));
+          await writeItems((store) => {
+            for (const item of expired) store.delete(item.id);
+          });
         }
 
         const expiredIds = new Set(expired.map((it) => it.id));
@@ -216,6 +219,13 @@ export function useItems() {
   async function update(item: SubscriptionItem) {
     await putItem(item);
     setItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
+  }
+
+  async function updateMany(changes: SubscriptionItem[]) {
+    if (!changes.length) return;
+    await writeBatch(changes);
+    const byId = new Map(changes.map((item) => [item.id, item]));
+    setItems((prev) => prev.map((item) => byId.get(item.id) ?? item));
   }
 
   async function softDelete(id: string) {
@@ -265,7 +275,7 @@ export function useItems() {
     const nextItems = validateBackupPayload(payload);
 
     // 覆蓋策略：驗證完成後，用單一 transaction 清空並寫入，避免部分匯入。
-    await replaceAllItems(nextItems);
+    await writeBatch(nextItems, true);
     setItems(nextItems);
   }
 
@@ -278,6 +288,7 @@ export function useItems() {
 
     add,
     update,
+    updateMany,
     softDelete,
     restore,
     removeForever,

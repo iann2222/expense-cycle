@@ -64,6 +64,7 @@ export default function App({
     trashItems,
     add,
     update,
+    updateMany,
     softDelete,
     restore,
     removeForever,
@@ -98,7 +99,10 @@ export default function App({
   // tag edit ops (moved to hook)
   const { renameTag, removeTag } = useTagOps({
     items,
-    update,
+    updateMany,
+    onRenamed: (from, to) => vs.setSelectedTags((tags) =>
+      Array.from(new Set(tags.map((tag) => tag === from ? to : tag)))
+    ),
     tagColors,
     replaceTagColors: replaceAll,
     tagOrder,
@@ -125,6 +129,21 @@ export default function App({
     for (const it of activeItems) for (const t of it.tags || []) set.add(t);
     return Array.from(set).sort((a, b) => a.localeCompare(b, "zh-Hant"));
   }, [activeItems]);
+
+  const { setSelectedTags } = vs;
+  useEffect(() => {
+    setSelectedTags((prev) => {
+      if (prev.every((tag) => availableTags.includes(tag))) return prev;
+      return prev.filter((tag) => availableTags.includes(tag));
+    });
+  }, [availableTags, setSelectedTags]);
+
+  const [writeError, setWriteError] = useState("");
+  function reportFailure(operation: string, task: Promise<void>) {
+    task.catch((error) => {
+      setWriteError(`${operation}失敗：${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
 
   // next dates map
   const nextDateMap = useMemo(() => {
@@ -340,7 +359,7 @@ export default function App({
               onMarkPaid={(id, dueISO) => {
                 const target = activeItems.find((x) => x.id === id);
                 if (!target) return;
-                update({ ...target, paidForDueISO: dueISO });
+                reportFailure("標記已繳費", update({ ...target, paidForDueISO: dueISO }));
               }}
             />
           )}
@@ -351,8 +370,8 @@ export default function App({
             <TrashView
               items={visibleTrashItems}
               viewMode={vs.viewMode}
-              onRestore={(id) => restore(id)}
-              onRemoveForever={(id) => removeForever(id)}
+              onRestore={(id) => reportFailure("還原", restore(id))}
+              onRemoveForever={(id) => reportFailure("永久刪除", removeForever(id))}
             />
           )}
 
@@ -389,9 +408,7 @@ export default function App({
           if (editing) await update(item);
           else await add(item);
         }}
-        onMoveToTrash={(id) => {
-          void softDelete(id);
-        }}
+        onMoveToTrash={softDelete}
       />
 
       {/* 匯入結果：改用 component */}
@@ -410,6 +427,8 @@ export default function App({
         onDismissToday={tz.dismissToday}
       />
 
+      <Snackbar open={!!writeError} message={writeError} autoHideDuration={6000}
+        onClose={() => setWriteError("")} />
       <Snackbar
         open={vs.backHintOpen}
         autoHideDuration={1500}

@@ -289,6 +289,7 @@ export function useViewState(settings: SettingsV1) {
     searchText,
     setSearchText,
     selectedTags,
+    setSelectedTags,
     toggleTag,
     clearFilters,
     openDrawer,

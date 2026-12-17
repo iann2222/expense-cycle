@@ -202,7 +202,7 @@ export function ItemDialog({
   initialItem?: SubscriptionItem;
   onClose: () => void;
   onSubmit: (item: SubscriptionItem) => Promise<void>;
-  onMoveToTrash: (id: string) => void;
+  onMoveToTrash: (id: string) => Promise<void>;
   showWeekdayInDayPicker: boolean;
   nowISO: string;
 }) {
@@ -784,11 +784,20 @@ export function ItemDialog({
           <Button
             color="error"
             variant="contained"
-            onClick={() => {
+            onClick={async () => {
+              if (!initialItem || saving.current) return;
               setTrashConfirmOpen(false);
-              if (!initialItem) return;
-              onMoveToTrash(initialItem.id);
-              onClose();
+              saving.current = true;
+              setBusy(true);
+              try {
+                await onMoveToTrash(initialItem.id);
+                onClose();
+              } catch (error) {
+                setSaveError(`移除失敗：${String(error)}`);
+              } finally {
+                saving.current = false;
+                setBusy(false);
+              }
             }}
             autoFocus
           >

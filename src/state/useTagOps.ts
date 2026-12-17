@@ -3,14 +3,15 @@ import type { TagColors } from "../components/TagsView";
 
 export function useTagOps(args: {
   items: SubscriptionItem[];
-  update: (item: SubscriptionItem) => Promise<void>;
+  onRenamed: (from: string, to: string) => void;
+  updateMany: (items: SubscriptionItem[]) => Promise<void>;
   tagColors: TagColors;
   replaceTagColors: (next: TagColors) => void;
 
   tagOrder: string[];
   setTagOrder: (next: string[]) => void;
 }) {
-  const { items, update, tagColors, replaceTagColors, tagOrder, setTagOrder } =
+  const { items, updateMany, onRenamed, tagColors, replaceTagColors, tagOrder, setTagOrder } =
     args;
 
   async function renameTag(oldTag: string, newTag: string) {
@@ -19,11 +20,13 @@ export function useTagOps(args: {
 
     // 1) 更新 items 上的 tags
     const affected = items.filter((it) => (it.tags || []).includes(oldTag));
-    for (const it of affected) {
+    await updateMany(affected.map((it) => {
       const nextTags = (it.tags || []).map((t) => (t === oldTag ? nextTag : t));
       const dedup = Array.from(new Set(nextTags));
-      await update({ ...it, tags: dedup });
-    }
+      return { ...it, tags: dedup };
+    }));
+
+    onRenamed(oldTag, nextTag);
 
     // 2) 更新 tagColors（並持久化）
     const nextMap: TagColors = { ...tagColors };
@@ -41,10 +44,10 @@ export function useTagOps(args: {
   async function removeTag(tag: string) {
     // 1) 更新 items 上的 tags
     const affected = items.filter((it) => (it.tags || []).includes(tag));
-    for (const it of affected) {
+    await updateMany(affected.map((it) => {
       const nextTags = (it.tags || []).filter((t) => t !== tag);
-      await update({ ...it, tags: nextTags });
-    }
+      return { ...it, tags: nextTags };
+    }));
 
     // 2) 更新 tagColors（並持久化）
     const nextMap: TagColors = { ...tagColors };
