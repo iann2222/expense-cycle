@@ -1,23 +1,7 @@
 // src/utils/recurrence.ts
 import type { SubscriptionItem } from "../types/models";
 
-export type ISODate = `${number}-${string}-${string}`;
-
-export function parseISO(iso: string): { y: number; m: number; d: number } {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return { y: 1970, m: 1, d: 1 };
-  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
-}
-
-export function toISO(y: number, m: number, d: number): ISODate {
-  const mm = String(m).padStart(2, "0");
-  const dd = String(d).padStart(2, "0");
-  return `${y}-${mm}-${dd}` as ISODate;
-}
-
-function daysInMonth(y: number, m: number) {
-  return new Date(y, m, 0).getDate(); // m: 1-12
-}
+import { daysInMonth, isISODate, parseISO, toISO, type ISODate } from "./dates";
 
 /**
  * 月底對齊：如果目標月沒有該日，改用該月最後一天
@@ -38,18 +22,6 @@ export function addYearsClamped(iso: string, years: number): ISODate {
 }
 
 /**
- * 回傳今天的 ISO（以本機時區）
- */
-export function todayISO() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-/**
  * 從 anchor（通常是你存的「下一次」日期）往後推，
  * 找到第一個 >= fromISO 的日期。
  */
@@ -59,8 +31,8 @@ export function nextOccurrenceISO(
   fromISO: string
 ): ISODate {
   // 防呆：如果 anchor 格式怪，直接回傳 fromISO
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchorISO)) return fromISO as ISODate;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromISO)) return anchorISO as ISODate;
+  if (!isISODate(anchorISO)) return fromISO as ISODate;
+  if (!isISODate(fromISO)) return anchorISO as ISODate;
 
   let cur = anchorISO as ISODate;
 
@@ -100,9 +72,9 @@ function addCycleClamped(
 export function computeNextDates(item: SubscriptionItem, fromISO: string) {
   // 防呆：格式不對就回 fromISO
   if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(item.payableFromISO) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(item.dueDateISO) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(fromISO)
+    !isISODate(item.payableFromISO) ||
+    !isISODate(item.dueDateISO) ||
+    !isISODate(fromISO)
   ) {
     const f = fromISO as ISODate;
     return { nextPayable: f, nextDue: f };

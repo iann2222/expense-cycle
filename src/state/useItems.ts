@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SubscriptionItem } from "../types/models";
-import { addDaysISO_UTC8, todayISO_UTC8 } from "../utils/dates";
+import { addDaysISO_UTC8, isISODate, todayISO_UTC8 } from "../utils/dates";
 
 export const DB_NAME = "expense-cycle-db";
 export const STORE_NAME = "items";
@@ -78,7 +78,6 @@ export type BackupPayload = {
   items: SubscriptionItem[];
 };
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isOptionalString(value: unknown) {
   return value === undefined || typeof value === "string";
@@ -98,7 +97,7 @@ function validateBackupItem(raw: unknown, index: number): SubscriptionItem {
   if (typeof item.name !== "string") {
     throw new Error(`${prefix}.name）`);
   }
-  if (!Number.isFinite(item.amount)) {
+  if (typeof item.amount !== "number" || !Number.isSafeInteger(item.amount) || item.amount < 0) {
     throw new Error(`${prefix}.amount）`);
   }
   if (item.currency !== "TWD") {
@@ -107,13 +106,10 @@ function validateBackupItem(raw: unknown, index: number): SubscriptionItem {
   if (item.cycle !== "monthly" && item.cycle !== "yearly") {
     throw new Error(`${prefix}.cycle）`);
   }
-  if (
-    typeof item.payableFromISO !== "string" ||
-    !ISO_DATE_RE.test(item.payableFromISO)
-  ) {
+  if (!isISODate(item.payableFromISO)) {
     throw new Error(`${prefix}.payableFromISO）`);
   }
-  if (typeof item.dueDateISO !== "string" || !ISO_DATE_RE.test(item.dueDateISO)) {
+  if (!isISODate(item.dueDateISO)) {
     throw new Error(`${prefix}.dueDateISO）`);
   }
   if (typeof item.paymentMethod !== "string") {
@@ -128,17 +124,22 @@ function validateBackupItem(raw: unknown, index: number): SubscriptionItem {
   ) {
     throw new Error(`${prefix}.needsAttention）`);
   }
-  if (!isOptionalString(item.paidForDueISO)) {
+  if (item.paidForDueISO !== undefined && !isISODate(item.paidForDueISO)) {
     throw new Error(`${prefix}.paidForDueISO）`);
   }
   if (!isOptionalString(item.notes)) {
     throw new Error(`${prefix}.notes）`);
   }
-  if (!isOptionalString(item.deletedAtISO)) {
+  if (item.deletedAtISO !== undefined && !isISODate(item.deletedAtISO)) {
     throw new Error(`${prefix}.deletedAtISO）`);
   }
-  if (!isOptionalString(item.purgeAfterISO)) {
+  if (item.purgeAfterISO !== undefined && !isISODate(item.purgeAfterISO)) {
     throw new Error(`${prefix}.purgeAfterISO）`);
+  }
+
+  if ((item.deletedAtISO === undefined) !== (item.purgeAfterISO === undefined) ||
+      (item.deletedAtISO && item.purgeAfterISO && item.purgeAfterISO < item.deletedAtISO)) {
+    throw new Error(`${prefix} 回收桶日期不一致）`);
   }
 
   return {
@@ -159,14 +160,18 @@ function validateBackupItem(raw: unknown, index: number): SubscriptionItem {
   };
 }
 
-function validateBackupPayload(payload: BackupPayload): SubscriptionItem[] {
+export function validateBackupPayload(payload: unknown): SubscriptionItem[] {
   if (!payload || typeof payload !== "object") {
     throw new Error("備份內容格式錯誤");
   }
-  if (payload.version !== 1) throw new Error("不支援的備份格式");
-  if (!Array.isArray(payload.items)) throw new Error("備份內容格式錯誤（items）");
+  if (!("version" in payload) || payload.version !== 1) throw new Error("不支援的備份格式");
+  if (!("items" in payload) || !Array.isArray(payload.items)) throw new Error("備份內容格式錯誤（items）");
 
-  return payload.items.map(validateBackupItem);
+  const items = payload.items.map(validateBackupItem);
+  if (new Set(items.map((item) => item.id)).size !== items.length) {
+    throw new Error("備份內容含有重複的項目 ID");
+  }
+  return items;
 }
 
 export function useItems() {
@@ -183,12 +188,16 @@ export function useItems() {
         const today = todayISO_UTC8();
         const all = await getAllItems();
 
-        const expired = all.filter((it) => it.purgeAfterISO && it.purgeAfterISO < today);
+        const expired = all.filter((it) =>
+          isISODate(it.deletedAtISO) && isISODate(it.purgeAfterISO) &&
+          it.deletedAtISO <= it.purgeAfterISO && it.purgeAfterISO < today
+        );
         if (expired.length > 0) {
           await Promise.all(expired.map((it) => deleteItem(it.id)));
         }
 
-        const kept = all.filter((it) => !(it.purgeAfterISO && it.purgeAfterISO < today));
+        const expiredIds = new Set(expired.map((it) => it.id));
+        const kept = all.filter((it) => !expiredIds.has(it.id));
         setItems(kept);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -252,7 +261,7 @@ export function useItems() {
     };
   }
 
-  async function importBackupReplace(payload: BackupPayload) {
+  async function importBackupReplace(payload: unknown) {
     const nextItems = validateBackupPayload(payload);
 
     // 覆蓋策略：驗證完成後，用單一 transaction 清空並寫入，避免部分匯入。

@@ -25,35 +25,7 @@ import { computeNextDates } from "../utils/recurrence";
 import { safeUUID } from "../utils/uuid";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 
-const TZ = "Asia/Taipei";
-
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
-
-function todayISO() {
-  // en-CA 會輸出 YYYY-MM-DD
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function parseISO(iso: string) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return { y: 2026, m: 1, d: 1 };
-  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
-}
-
-function toISO(y: number, m: number, d: number) {
-  return `${y}-${pad2(m)}-${pad2(d)}`;
-}
-
-function daysInMonth(y: number, m: number) {
-  return new Date(y, m, 0).getDate();
-}
+import { TZ, daysInMonth, parseISO, toISO, todayISO_UTC8 } from "../utils/dates";
 
 // 星期幾
 function weekdayZh(iso: string) {
@@ -98,7 +70,7 @@ function DateFieldPopover({
   const { y, m, d } = React.useMemo(() => parseISO(valueISO), [valueISO]);
 
   const years = React.useMemo(() => {
-    const now = new Date().getFullYear();
+    const now = parseISO(todayISO_UTC8()).y;
     const start = now - 10;
     const end = now + 10;
     const arr: number[] = [];
@@ -240,8 +212,8 @@ export function ItemDialog({
   const [name, setName] = React.useState("");
   const [amount, setAmount] = React.useState<string>("");
   const [cycle, setCycle] = React.useState<"monthly" | "yearly">("monthly");
-  const [payableFromISO, setPayableFromISO] = React.useState(todayISO());
-  const [dueDateISO, setDueDateISO] = React.useState(todayISO());
+  const [payableFromISO, setPayableFromISO] = React.useState(nowISO);
+  const [dueDateISO, setDueDateISO] = React.useState(nowISO);
   const baselineDatesRef = React.useRef<{ payable: string; due: string }>({
     payable: "",
     due: "",
@@ -460,7 +432,7 @@ export function ItemDialog({
     const amountNum = trimmedAmount === "" ? 0 : Number(trimmedAmount);
 
     if (
-      !Number.isFinite(amountNum) ||
+      !Number.isSafeInteger(amountNum) ||
       amountNum < 0 ||
       (trimmedAmount !== "" && !Number.isInteger(amountNum))
     ) {

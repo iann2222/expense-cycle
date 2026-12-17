@@ -1,5 +1,27 @@
 export const TZ = "Asia/Taipei";
 
+export type ISODate = `${number}-${string}-${string}`;
+
+export function daysInMonth(y: number, m: number) {
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+export function isISODate(value: unknown): value is ISODate {
+  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+}
+
+export function parseISO(iso: string) {
+  if (!isISODate(iso)) throw new RangeError("無效日期");
+  const [y, m, d] = iso.split("-").map(Number);
+  return { y, m, d };
+}
+
+export function toISO(y: number, m: number, d: number): ISODate {
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 export function todayISO_UTC8() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,
@@ -33,11 +55,7 @@ export function diffDays(fromISO: string, toISO: string) {
 
 /** 加減天數（以 UTC+8 的「日期」為基準回傳 YYYY-MM-DD） */
 export function addDaysISO_UTC8(iso: string, days: number) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return todayISO_UTC8();
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
+  const { y, m: mo, d } = parseISO(iso);
 
   // 用 UTC 中午當錨點避免落在時區邊界，之後再用 Asia/Taipei 格式化成日期。
   const base = Date.UTC(y, mo - 1, d, 12, 0, 0);

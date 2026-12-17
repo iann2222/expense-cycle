@@ -1,3 +1,5 @@
+import type { BackupPayload } from "./useItems";
+import { todayISO_UTC8 } from "../utils/dates";
 import { useCallback, useState } from "react";
 import type { TagColors } from "../components/TagsView";
 
@@ -28,8 +30,8 @@ function validateTagColors(raw: unknown): TagColors {
 }
 
 export function useBackup(args: {
-  exportBackup: () => any;
-  importBackupReplace: (raw: any) => Promise<void>;
+  exportBackup: () => BackupPayload;
+  importBackupReplace: (raw: unknown) => Promise<void>;
 
   tagColors: TagColors;
   replaceTagColors: (next: TagColors) => void;
@@ -55,7 +57,7 @@ export function useBackup(args: {
 
     const a = document.createElement("a");
     a.href = url;
-    a.download = `expense-cycle-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `expense-cycle-backup-${todayISO_UTC8()}.json`;
     a.click();
 
     URL.revokeObjectURL(url);
@@ -66,7 +68,7 @@ export function useBackup(args: {
       try {
         const text = await file.text();
 
-        let raw: any;
+        let raw: unknown;
         try {
           raw = JSON.parse(text);
         } catch {
@@ -78,8 +80,10 @@ export function useBackup(args: {
           return;
         }
 
-        const nextTagColors = validateTagColors(raw?.tagColors);
-        const hasTagColors = raw?.tagColors !== undefined;
+        const colors = raw && typeof raw === "object" && "tagColors" in raw
+          ? raw.tagColors : undefined;
+        const nextTagColors = validateTagColors(colors);
+        const hasTagColors = colors !== undefined;
 
         await importBackupReplace(raw);
 
