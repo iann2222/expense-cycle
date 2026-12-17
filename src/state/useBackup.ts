@@ -1,6 +1,6 @@
 import type { BackupPayload } from "./useItems";
 import { todayISO_UTC8 } from "../utils/dates";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { TagColors } from "../components/TagsView";
 
 type ImportResult = {
@@ -63,8 +63,11 @@ export function useBackup(args: {
     URL.revokeObjectURL(url);
   }, [exportBackup, tagColors]);
 
+  const importing = useRef(false);
   const importFromFile = useCallback(
     async (file: File) => {
+      if (importing.current) return;
+      importing.current = true;
       try {
         const text = await file.text();
 
@@ -103,6 +106,8 @@ export function useBackup(args: {
           success: false,
           message: `匯入失敗：${e instanceof Error ? e.message : String(e)}`,
         });
+      } finally {
+        importing.current = false;
       }
     },
     [importBackupReplace, replaceTagColors, onImportDone]

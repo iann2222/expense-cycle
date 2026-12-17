@@ -246,8 +246,19 @@ export function ItemDialog({
     amountInt: number;
   } | null>(null);
 
+  const initialized = React.useRef(false);
+  const initializedId = React.useRef<string | undefined>(undefined);
+  const saving = React.useRef(false);
+  const [busy, setBusy] = React.useState(false);
+
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initialized.current = false;
+      return;
+    }
+    if (initialized.current && initializedId.current === initialItem?.id) return;
+    initialized.current = true;
+    initializedId.current = initialItem?.id;
 
     setSaveError(null);
     pendingValidatedRef.current = null;
@@ -399,6 +410,9 @@ export function ItemDialog({
   }
 
   async function doSubmit(applyDates: boolean) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     setSaveError(null);
 
     try {
@@ -419,6 +433,9 @@ export function ItemDialog({
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSaveError(`儲存失敗：${msg}`);
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
   }
 
@@ -458,6 +475,7 @@ export function ItemDialog({
   }
 
   function requestCloseFromBackdropOrEsc() {
+    if (saving.current) return;
     if (!isDirty()) {
       onClose();
       return;
@@ -486,7 +504,7 @@ export function ItemDialog({
       >
         <DialogTitle>花費項目</DialogTitle>
 
-        <DialogContent>
+        <DialogContent inert={busy}>
           {saveError ? (
             <Alert severity="error" sx={{ mb: 2 }}>
               {saveError}
@@ -600,7 +618,7 @@ export function ItemDialog({
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     addTagFromInput();
                   }
@@ -653,7 +671,7 @@ export function ItemDialog({
 
         <DialogActions sx={{ px: 3, pb: 2 }}>
           {isEdit && (
-            <Button color="error" onClick={() => setTrashConfirmOpen(true)}>
+            <Button disabled={busy} color="error" onClick={() => setTrashConfirmOpen(true)}>
               移除
             </Button>
           )}
@@ -661,8 +679,8 @@ export function ItemDialog({
           <Box sx={{ flex: 1 }} />
 
           <Stack direction="row" spacing={1} justifyContent="flex-end">
-            <Button onClick={onClose}>取消</Button>
-            <Button variant="contained" onClick={handleSaveClick}>
+            <Button disabled={busy} onClick={onClose}>取消</Button>
+            <Button disabled={busy} variant="contained" onClick={handleSaveClick}>
               儲存
             </Button>
           </Stack>
