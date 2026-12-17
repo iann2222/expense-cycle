@@ -1,3 +1,4 @@
+import { useModalBackHandler } from "../state/useModalBackHandler";
 import { useRef, useState } from "react";
 import type { SettingsV1 } from "../state/useSettings";
 import { SettingsView } from "../components/SettingsView";
@@ -56,6 +57,8 @@ export function SettingsPage({
     setImportConfirmOpen(false);
     setPendingImportFile(null);
   }
+
+  useModalBackHandler(importConfirmOpen, closeImportConfirm);
 
   return (
     <>

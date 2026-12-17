@@ -1,3 +1,4 @@
+import { useModalBackHandler } from "../state/useModalBackHandler";
 import type { DefaultViewMode } from "../state/useSettings";
 import type { SubscriptionItem } from "../types/models";
 
@@ -38,6 +39,9 @@ export function TrashView({
   );
   const [viewingItem, setViewingItem] = useState<SubscriptionItem | null>(null);
   const [viewingOpen, setViewingOpen] = useState(false);
+
+  useModalBackHandler(!!pendingRemove, () => setPendingRemove(null));
+  useModalBackHandler(viewingOpen, () => setViewingOpen(false));
 
   return (
     <Stack spacing={2}>

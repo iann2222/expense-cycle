@@ -91,6 +91,8 @@ function DateFieldPopover({
     setAnchorEl(null);
   }
 
+  useModalBackHandler(!!anchorEl, close);
+
   function setY(nextY: number) {
     const nextMax = daysInMonth(nextY, m);
     const nextD = Math.min(d, nextMax);
@@ -483,7 +485,10 @@ export function ItemDialog({
     setDirtyConfirmOpen(true);
   }
 
-  useModalBackHandler(open, requestCloseFromBackdropOrEsc, "item-dialog");
+  useModalBackHandler(open, requestCloseFromBackdropOrEsc);
+  useModalBackHandler(dirtyConfirmOpen, () => setDirtyConfirmOpen(false));
+  useModalBackHandler(dateConfirmOpen, () => setDateConfirmOpen(false));
+  useModalBackHandler(trashConfirmOpen, () => setTrashConfirmOpen(false));
 
   const isEdit = !!initialItem;
   const shouldAutoSelectName = !isMobile && name.trim() === "(未命名)";

@@ -1,3 +1,4 @@
+import { useModalBackHandler } from "../state/useModalBackHandler";
 import * as React from "react";
 import {
   alpha,
@@ -42,6 +43,8 @@ export function ItemCard({
   onMarkPaid?: () => void;
 }) {
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+
+  useModalBackHandler(confirmOpen, () => setConfirmOpen(false));
 
   return (
     <>

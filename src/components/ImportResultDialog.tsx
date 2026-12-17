@@ -21,7 +21,7 @@ export function ImportResultDialog({
   onClose: () => void;
 }) {
   // Android 返回鍵：直接關閉
-  useModalBackHandler(open, onClose, "import-result");
+  useModalBackHandler(open, onClose);
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">

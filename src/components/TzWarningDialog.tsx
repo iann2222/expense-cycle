@@ -21,7 +21,7 @@ export function TzWarningDialog({
   onDismissToday: () => void;
 }) {
   // Android 返回鍵：直接關閉
-  useModalBackHandler(open, onClose, "tz-warning");
+  useModalBackHandler(open, onClose);
 
   if (!tzInfo) return null;
 

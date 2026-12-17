@@ -1,3 +1,4 @@
+import { handleModalBack } from "./useModalBackHandler";
 import * as React from "react";
 import type {
   DefaultViewMode,
@@ -193,7 +194,6 @@ export function useViewState(settings: SettingsV1) {
     setSelectedTags([]);
   }
 
-  // ✅ 修正後的 Popstate 處理邏輯（關鍵：讓 Modal 有機會先吃掉 popstate）
   React.useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -203,15 +203,7 @@ export function useViewState(settings: SettingsV1) {
       }, 0);
     };
 
-    const onPopState = (_e: PopStateEvent) => {
-      const w = window as any;
-
-      // ✅ 如果這次 popstate 已被 modal 吃掉（modal listener 先執行）
-      if (w.__EC_MODAL_HANDLED) {
-        w.__EC_MODAL_HANDLED = false;
-        return;
-      }
-
+    const onPopState = () => {
       // 你原本的放行退出邏輯（第二次 back 讓它真的離開）
       if (allowExitOnceRef.current) {
         resetAllowExitSoon();
@@ -220,17 +212,14 @@ export function useViewState(settings: SettingsV1) {
 
       if (!interactedRef.current) return;
 
-      // ✅ 關鍵：延後一個 tick 再跑你的既有邏輯
-      // 目的：讓「最上層 Dialog/Modal」有機會先處理 popstate
+      if (handleModalBack()) {
+        const current = viewRef.current;
+        if (current === "items") pushGuard();
+        else window.history.pushState(makeViewState(current), "", window.location.href);
+        return;
+      }
+
       window.setTimeout(() => {
-        const w2 = window as any;
-
-        // ✅ 如果 modal listener 後執行（useViewState 先接到），這裡就會看見 flag
-        if (w2.__EC_MODAL_HANDLED) {
-          w2.__EC_MODAL_HANDLED = false;
-          return;
-        }
-
         // 1) Drawer 開啟：返回鍵先關 Drawer，並補 Guard 回來
         if (drawerOpenRef.current) {
           setDrawerOpen(false);
