@@ -270,6 +270,15 @@ export function SettingsView({
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             週期限制：本應用目前只支援以月/年單位的週期。
           </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            日期推算：可繳日與截止日各依原設定日期推算。若當月無對應日期，暫取月底。例如每月 31 日在二月為 28 或 29 日，三月恢復為 31 日。
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            金額換算：總計先加總，再四捨五入顯示，因此可能與畫面上逐筆金額的加總略有差異。
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            回收桶：移除後完整保留後續 30 天，超過期限後於下次啟動時清除。匯入備份時，回收桶項目會重新保留 30 天。
+          </Typography>
         </CardContent>
       </Card>
 
@@ -278,7 +287,7 @@ export function SettingsView({
         <CardContent>
           <Typography variant="h6">資料</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            資料儲存在本機瀏覽器的 IndexedDB（依瀏覽器/網站來源而不同）。
+            項目與標籤儲存在本機 IndexedDB，偏好設定儲存在 localStorage。資料依瀏覽器與網站來源分開保存。
           </Typography>
 
           <Divider sx={{ my: 2 }} />

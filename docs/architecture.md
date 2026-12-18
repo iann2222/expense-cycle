@@ -1,4 +1,4 @@
-# ExpenseCycle 專案架構與檔案職責（2026-01-13 更新版）
+# ExpenseCycle 專案架構與檔案職責
 
 本文件說明 ExpenseCycle 的核心架構、資料流與檔案責任邊界。
 專案會持續擴充（PWA、分析報表、標籤等），但應維持清楚分工，避免 App.tsx 成為超大型混合檔。
@@ -40,7 +40,7 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 
 - 訂閱/支出項目資料：IndexedDB（透過 useItems 統一管理）
 - 使用者偏好（主題、預設檢視、提醒等）：localStorage（透過 useSettings 統一管理）
-- 標籤顏色：localStorage（透過 useTagColors 統一管理）
+- 標籤顏色與排序：IndexedDB v2 的 tagSettings，與 items 共用交易。升級交易成功後才移除舊 localStorage 鍵。
 - 匯出/匯入：JSON 檔案（useBackup 統一包裝流程，資料來源仍來自 useItems.exportBackup / importBackupReplace）
 
 ---
@@ -119,10 +119,10 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 - 控制提示 Dialog 開關與「今天不再提示」記錄
 
 ### src/state/useTagColors.ts
-範疇：標籤顏色狀態（localStorage）
-- 讀寫 tagColors
-- setTagColor / replaceAll 等操作
-- 讓 TagsView / ItemCard / Drawer 可一致使用同一顏色來源
+- 定義 TagSettings，驗證顏色及順序，提供舊版 localStorage 遷移工具。狀態及持久化由 useItems 管理。
+
+### src/state/useModalBackHandler.ts
+- 註冊對話框與日期選擇器，由 useViewState 優先處理最上層返回事件。
 
 ### src/state/useTagOps.ts
 範疇：標籤批次操作（依 items）
@@ -133,7 +133,7 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 ### src/state/useBackup.ts
 範疇：備份流程封裝（檔案 I/O）
 - exportToFile：把 exportBackup 包裝成下載 JSON
-- importFromFile：讀檔、parse JSON、同步 tagColors、呼叫 importBackupReplace
+- prepareBackup 驗證 v1/v2，importBackup 覆蓋項目和標籤後依選擇還原偏好。
 - 匯入結果狀態（成功/失敗訊息）統一管理，供 UI Dialog 呈現
 
 ---
@@ -144,10 +144,10 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 - UTC+8 日期/時間格式工具（例如 todayISO_UTC8、12 小時制顯示等）
 
 ### src/utils/money.ts
-- 金額格式化、月/年換算等顯示工具
+- expenseTotals 先分別加總月費與年費，再換算。首頁和分析頁共用計算，formatNTD 才四捨五入。
 
 ### src/utils/recurrence.ts
-- 週期推算引擎（可繳日/截止日的下一期推算、月底對齊等）
+- 逐欄依原始日期與期數計算本期可繳日、截止日，短月只調整當期。ItemDialog 僅在明確修改日期時更新對應基準。
 
 ### src/utils/search.ts
 - 搜尋匹配（名稱/標籤/備註等）
@@ -171,7 +171,7 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 - 接收可見 items、nextDateMap、settings、tagColors 等，組合 ItemCard
 
 ### src/views/TrashView.tsx
-- 回收桶頁（固定按刪除時間排序 + 還原/永久刪除）
+- 回收桶頁（唯讀明細 + 按刪除時間排序 + 還原/永久刪除）
 
 ### src/views/TagsPage.tsx
 - 標籤管理頁容器（承接 items/tagColors 與操作，轉交給 TagsView）
@@ -226,24 +226,24 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 
 ### 流程
 
-使用者操作  
-→ ItemCard / FAB 點擊  
-→ App.tsx 開啟 ItemDialog  
-→ ItemDialog 編輯表單狀態（本地 state）  
-→ 使用者按「儲存」  
-→ 呼叫 onSubmit(item)  
-→ App.tsx  
-→ useItems.add(item) 或 useItems.update(item)  
-→ IndexedDB 寫入  
-→ useItems state 更新  
-→ ItemsView 重新渲染  
-→ ItemCard 列表更新  
+使用者操作
+- ItemCard / FAB 點擊
+- App.tsx 開啟 ItemDialog
+- ItemDialog 編輯表單狀態（本地 state）
+- 使用者按「儲存」
+- 呼叫 onSubmit(item)
+- App.tsx
+- useItems.add(item) 或 useItems.update(item)
+- IndexedDB 寫入
+- useItems state 更新
+- ItemsView 重新渲染
+- ItemCard 列表更新
 
 ### 設計重點
 
-- ItemDialog 不知道資料存在 IndexedDB  
-- App 負責決定「這是新增還是更新」  
-- useItems 是唯一實際操作資料庫的地方  
+- ItemDialog 不知道資料存在 IndexedDB
+- App 負責決定「這是新增還是更新」
+- useItems 是唯一實際操作資料庫的地方
 
 ---
 
@@ -251,17 +251,17 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 
 ### 流程
 
-使用者操作 Drawer（搜尋 / 點標籤 / 改排序）  
-→ useViewState 更新（searchText / selectedTags / sortKey...）  
-→ App.tsx useMemo  
-→ visibleActiveItems 重新計算  
-→ ItemsView 重新 render  
+使用者操作 Drawer（搜尋 / 點標籤 / 改排序）
+- useViewState 更新（searchText / selectedTags / sortKey...）
+- App.tsx useMemo
+- visibleActiveItems 重新計算
+- ItemsView 重新 render
 
 ### 設計重點
 
-- useViewState 只負責「UI 狀態」  
-- utils/search.ts、utils/sort.ts 為純計算  
-- 不影響資料本體（items 不變）  
+- useViewState 只負責「UI 狀態」
+- utils/search.ts、utils/sort.ts 為純計算
+- 不影響資料本體（items 不變）
 
 ---
 
@@ -269,17 +269,17 @@ App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式
 
 ### 流程
 
-useNowUTC8 提供 todayISO  
-→ App.tsx useMemo  
-→ 對每個 activeItems 呼叫 computeNextDates  
-→ 產生 nextDateMap  
-→ 傳入 ItemsView / ItemCard  
-→ 卡片顯示下一期日期與到期狀態  
+useNowUTC8 提供 todayISO
+- App.tsx useMemo
+- 對每個 activeItems 呼叫 computeNextDates
+- 產生 nextDateMap
+- 傳入 ItemsView / ItemCard
+- 卡片顯示下一期日期與到期狀態
 
 ### 設計重點
 
-- recurrence.ts 為純引擎，不存任何狀態  
-- App 統一計算，避免每張卡片各自算一遍  
+- recurrence.ts 為純引擎，不存任何狀態
+- App 統一計算，避免每張卡片各自算一遍
 
 ---
 
@@ -287,20 +287,18 @@ useNowUTC8 提供 todayISO
 
 ### 流程（改名為例）
 
-使用者在 TagsView 輸入新名稱  
-→ TagsPage 呼叫 onRenameTag  
-→ useTagOps.renameTag  
-→ 遍歷 items，呼叫 useItems.update  
-→ IndexedDB 更新  
-→ 同步更新 tagColors  
-→ useItems state 更新  
-→ ItemsView / TagsView / Drawer 同步刷新  
+使用者在 TagsView 輸入新名稱
+- TagsPage 呼叫 onRenameTag
+- useTagOps.renameTag
+- useItems.updateMany 將受影響項目、顏色和順序在單一交易中更新
+- useItems state 更新並同步首頁篩選
+- ItemsView / TagsView / Drawer 同步刷新
 
 ### 設計重點
 
-- 標籤不是獨立表，而是「依附於 items」  
-- useTagOps 封裝批次資料異動  
-- UI 層不自己遍歷 items 寫 DB  
+- 標籤不是獨立表，而是「依附於 items」
+- useTagOps 封裝批次資料異動
+- UI 層不自己遍歷 items 寫 DB
 
 ---
 
@@ -308,17 +306,17 @@ useNowUTC8 提供 todayISO
 
 ### 流程
 
-使用者在 SettingsView 切換主題  
-→ 呼叫 useSettings.actions.setThemeMode  
-→ localStorage 儲存  
-→ main.tsx / App 接收新的 settings  
-→ ThemeProvider 重建 theme  
-→ 全站即時切換  
+使用者在 SettingsView 切換主題
+- 呼叫 useSettings.actions.setThemeMode
+- localStorage 儲存
+- main.tsx / App 接收新的 settings
+- ThemeProvider 重建 theme
+- 全站即時切換
 
 ### 設計重點
 
-- useSettings 是偏好唯一來源  
-- UI 不自己碰 localStorage  
+- useSettings 是偏好唯一來源
+- UI 不自己碰 localStorage
 
 ---
 
@@ -326,30 +324,27 @@ useNowUTC8 提供 todayISO
 
 ### 匯出流程
 
-使用者點「匯出」  
-→ SettingsPage 呼叫 useBackup.exportToFile  
-→ useItems.exportBackup 取得資料  
-→ useTagColors 取得顏色  
-→ useBackup 組合 payload  
-→ 建立 JSON 檔下載  
+使用者點「匯出」
+- SettingsPage 呼叫 useBackup.exportToFile
+- useItems.exportBackup 取得資料
+- useBackup 合併含標籤顏色與排序的 v2 payload 及偏好設定
+- 建立 JSON 檔下載
 
 ### 匯入流程
 
-使用者選檔  
-→ useBackup.importFromFile  
-→ 解析 JSON  
-→ 顯示 MUI 確認 Dialog  
-→ 確認後呼叫 useItems.importBackupReplace  
-→ 覆蓋 IndexedDB  
-→ 同步 tagColors  
-→ useItems state 更新  
-→ 全站畫面刷新  
+使用者選檔
+- SettingsPage 解析 JSON，prepareBackup 驗證版本、項目、標籤與偏好
+- 顯示覆蓋確認，只有 v2 提供偏好還原選項（預設勾選）
+- importBackupReplace 重算回收桶期限，保留原始刪除日
+- 同一筆交易覆蓋 items 與備份提供的 tagSettings，成功後才更新 React state
+- 視選擇寫入 localStorage 偏好，若失敗則單獨提示
+- 返回首頁
 
 ### 設計重點
 
-- useBackup 管流程與風險提示  
-- useItems 管資料庫策略  
-- UI 只處理互動  
+- useBackup 管流程與風險提示
+- useItems 管資料庫策略
+- UI 只處理互動
 
 
 ---
@@ -365,9 +360,8 @@ useNowUTC8 提供 todayISO
 
 ---
 
-## 近期可預期的擴充（備註）
+## 實作進度與後續擴充
 
-- PWA 化：manifest / service worker（會新增 public/ 或 vite-pwa 設定檔）
+- 已完成 PWA、標籤拖曳排序與設定頁建置 SHA 顯示。
 - 分析報表進階：加入標籤統計與更多圖表
-- 標籤排序拖曳：可能新增 tagOrder（localStorage）與 DnD component
 
