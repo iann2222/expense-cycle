@@ -4,7 +4,7 @@ import type { TagColors } from "../components/TagsView";
 import type { NextDates } from "../utils/sort";
 
 import {
-  Alert,
+  Alert, Button,
   Card,
   CardContent,
   Fab,
@@ -27,7 +27,7 @@ import {
 
 export function ItemsView({
   loading,
-  loadError,
+  loadError, retry, canSkip,
   items,
   nowISO,
   nextDateMap,
@@ -45,6 +45,8 @@ export function ItemsView({
 }: {
   loading: boolean;
   loadError: string | null;
+  retry: (skipInvalid?: boolean) => void;
+  canSkip: boolean;
   items: SubscriptionItem[];
   nowISO: string;
   nextDateMap: Map<string, NextDates>;
@@ -127,6 +129,10 @@ export function ItemsView({
       {loadError && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {loadError}
+          <Stack direction="row">
+            <Button onClick={() => retry()}>重新嘗試</Button>
+            {canSkip && <Button onClick={() => retry(true)}>略過異常設定</Button>}
+          </Stack>
         </Alert>
       )}
 
@@ -185,6 +191,7 @@ export function ItemsView({
       </Stack>
 
       <Fab
+        disabled={loading || !!loadError}
         color="primary"
         sx={{ position: "fixed", right: 20, bottom: 20 }}
         onClick={onAdd}

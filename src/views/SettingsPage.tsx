@@ -1,4 +1,4 @@
-import { prepareBackup, type PreparedBackup } from "../state/useBackup";
+import { prepareBackup, type PreparedBackup } from "../utils/backup";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 import { useRef, useState } from "react";
 import type { SettingsV1 } from "../state/useSettings";

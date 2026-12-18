@@ -1,5 +1,5 @@
 import type { SubscriptionItem } from "../types/models";
-import type { TagSettings } from "./useTagColors";
+import type { TagSettings } from "../types/tags";
 
 export function useTagOps(args: TagSettings & {
   items: SubscriptionItem[];

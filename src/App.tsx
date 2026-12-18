@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SubscriptionItem } from "./types/models";
 import type { SettingsV1 } from "./state/useSettings";
-import { useItems, DB_NAME, STORE_NAME } from "./state/useItems";
+import { useItems } from "./state/useItems";
+import { DB_NAME, STORE_NAME } from "./storage/database";
 import { useViewState } from "./state/useViewState";
 import { computeNextDates } from "./utils/recurrence";
 
@@ -69,7 +70,7 @@ export default function App({
     softDelete,
     restore,
     removeForever,
-    exportBackup,
+    retry, canSkip,
     importBackupReplace,
   } = useItems();
 
@@ -120,7 +121,7 @@ export default function App({
 
   // backup export/import (moved to hook)
   const backup = useBackup({
-    exportBackup,
+    items, tags: { tagColors, tagOrder },
     importBackupReplace,
     settings,
     restoreSettings: actions.restoreSettings,
@@ -314,6 +315,8 @@ export default function App({
             <ItemsView
               loading={loading}
               loadError={loadError}
+              retry={retry}
+              canSkip={canSkip}
               items={visibleActiveItems}
               nowISO={nowISO}
               nextDateMap={nextDateMap}

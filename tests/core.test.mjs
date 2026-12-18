@@ -1,11 +1,11 @@
-import { prepareBackup } from "../src/state/useBackup.ts";
-import { readLegacyTags } from "../src/state/useTagColors.ts";
+import { prepareBackup, validateBackupPayload } from "../src/utils/backup.ts";
+import { readLegacyTags } from "../src/storage/migrations.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addDaysISO_UTC8, diffDays, isISODate } from "../src/utils/dates.ts";
 import { computeNextDates } from "../src/utils/recurrence.ts";
 import { expenseTotals, formatNTD, toMonthlyAmount, toYearlyAmount } from "../src/utils/money.ts";
-import { renewTrash, shouldPurge, validateBackupPayload } from "../src/state/useItems.ts";
+import { renewTrash, shouldPurge } from "../src/utils/trash.ts";
 
 const item = {
   id: "a", name: "房租", currency: "TWD", cycle: "monthly", amount: 1000,
@@ -112,4 +112,11 @@ test("還原後保留原刪除日期，完整保留後續 30 天", () => {
   assert.equal(deleted.purgeAfterISO, "2027-01-17");
   assert.equal(shouldPurge(deleted, "2027-01-17"), false);
   assert.equal(shouldPurge(deleted, "2027-01-18"), true);
+});
+
+test("選擇略過時只略過損壞設定，讀取權限錯誤仍須中止", () => {
+  const storage = { getItem: key => key.endsWith("Order") ? '["A"]' : "{" };
+  assert.throws(() => readLegacyTags(storage));
+  assert.deepEqual(readLegacyTags(storage, true), { tagColors: {}, tagOrder: ["A"] });
+  assert.throws(() => readLegacyTags({ getItem() { throw Error("blocked"); } }, true));
 });

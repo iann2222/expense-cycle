@@ -1,26 +1,14 @@
 import { useState, useRef } from "react";
-import { validateColors, validateOrder, type TagSettings } from "./useTagColors.ts";
-import { validateBackupPayload, type BackupPayload } from "./useItems.ts";
-import { validateSettings, type SettingsV1 } from "./useSettings.ts";
-import { todayISO_UTC8 } from "../utils/dates.ts";
-
-export function prepareBackup(raw: unknown) {
-  const items = validateBackupPayload(raw);
-  const payload = raw as Record<string, unknown>;
-  const tags: Partial<TagSettings> = {};
-  if (payload.version === 2 || payload.tagColors !== undefined) {
-    tags.tagColors = validateColors(payload.tagColors);
-  }
-  if (payload.version === 2) tags.tagOrder = validateOrder(payload.tagOrder);
-  const settings = payload.version === 2 ? validateSettings(payload.settings) : undefined;
-  return { items, tags, settings };
-}
-
-export type PreparedBackup = ReturnType<typeof prepareBackup>;
+import type { BackupV2, PreparedBackup } from "../utils/backup";
+import type { TagSettings } from "../types/tags";
+import type { SettingsV1 } from "./useSettings";
+import { todayISO_UTC8 } from "../utils/dates";
+import { DB_NAME, STORE_NAME } from "../storage/database";
 
 export function useBackup(args: {
-  exportBackup: () => BackupPayload;
-  importBackupReplace: (items: BackupPayload["items"], tags: Partial<TagSettings>) => Promise<void>;
+  items: BackupV2["items"];
+  tags: TagSettings;
+  importBackupReplace: (items: BackupV2["items"], tags: Partial<TagSettings>) => Promise<void>;
   settings: SettingsV1;
   restoreSettings: (settings: SettingsV1) => void;
   onImportDone: () => void;
@@ -29,7 +17,11 @@ export function useBackup(args: {
   const importing = useRef(false);
 
   function exportToFile() {
-    const payload = { ...args.exportBackup(), settings: args.settings };
+    const payload: BackupV2 = {
+      version: 2, exportedAtISO: new Date().toISOString(),
+      origin: window.location.origin, dbName: DB_NAME, storeName: STORE_NAME,
+      items: args.items, ...args.tags, settings: args.settings,
+    };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
