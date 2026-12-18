@@ -1,64 +1,26 @@
 import type { SubscriptionItem } from "../types/models";
-import type { TagColors } from "../components/TagsView";
+import type { TagSettings } from "./useTagColors";
 
-export function useTagOps(args: {
+export function useTagOps(args: TagSettings & {
   items: SubscriptionItem[];
   onRenamed: (from: string, to: string) => void;
-  updateMany: (items: SubscriptionItem[]) => Promise<void>;
-  tagColors: TagColors;
-  replaceTagColors: (next: TagColors) => void;
-
-  tagOrder: string[];
-  setTagOrder: (next: string[]) => void;
+  updateMany: (items: SubscriptionItem[], tags: TagSettings) => Promise<void>;
 }) {
-  const { items, updateMany, onRenamed, tagColors, replaceTagColors, tagOrder, setTagOrder } =
-    args;
-
-  async function renameTag(oldTag: string, newTag: string) {
-    const nextTag = newTag.trim();
-    if (!nextTag) return;
-
-    // 1) 更新 items 上的 tags
-    const affected = items.filter((it) => (it.tags || []).includes(oldTag));
-    await updateMany(affected.map((it) => {
-      const nextTags = (it.tags || []).map((t) => (t === oldTag ? nextTag : t));
-      const dedup = Array.from(new Set(nextTags));
-      return { ...it, tags: dedup };
-    }));
-
-    onRenamed(oldTag, nextTag);
-
-    // 2) 更新 tagColors（並持久化）
-    const nextMap: TagColors = { ...tagColors };
-    if (nextMap[oldTag] && !nextMap[nextTag]) nextMap[nextTag] = nextMap[oldTag];
-    delete nextMap[oldTag];
-    replaceTagColors(nextMap);
-
-    // 3) 更新 tagOrder（並持久化）
-    if (tagOrder.length > 0) {
-      const replaced = tagOrder.map((t) => (t === oldTag ? nextTag : t));
-      setTagOrder(Array.from(new Set(replaced)));
-    }
+  async function changeTag(from: string, to?: string) {
+    const transform = (tags: string[]) => Array.from(new Set(
+      tags.flatMap((tag) => tag !== from ? [tag] : to ? [to] : [])
+    ));
+    const changes = args.items.filter((it) => it.tags.includes(from))
+      .map((it) => ({ ...it, tags: transform(it.tags) }));
+    const tagColors = { ...args.tagColors };
+    if (to && tagColors[from] && !tagColors[to]) tagColors[to] = tagColors[from];
+    delete tagColors[from];
+    await args.updateMany(changes, { tagColors, tagOrder: transform(args.tagOrder) });
+    if (to) args.onRenamed(from, to);
   }
 
-  async function removeTag(tag: string) {
-    // 1) 更新 items 上的 tags
-    const affected = items.filter((it) => (it.tags || []).includes(tag));
-    await updateMany(affected.map((it) => {
-      const nextTags = (it.tags || []).filter((t) => t !== tag);
-      return { ...it, tags: nextTags };
-    }));
-
-    // 2) 更新 tagColors（並持久化）
-    const nextMap: TagColors = { ...tagColors };
-    delete nextMap[tag];
-    replaceTagColors(nextMap);
-
-    // 3) 更新 tagOrder（並持久化）
-    if (tagOrder.length > 0) {
-      setTagOrder(tagOrder.filter((t) => t !== tag));
-    }
-  }
-
-  return { renameTag, removeTag };
+  return {
+    renameTag: (from: string, to: string) => changeTag(from, to.trim()),
+    removeTag: (tag: string) => changeTag(tag),
+  };
 }

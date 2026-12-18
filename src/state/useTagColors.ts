@@ -1,100 +1,36 @@
-import * as React from "react";
 import type { TagColors } from "../components/TagsView";
 
-const TAG_COLORS_KEY = "expenseCycle.tagColors";
-const TAG_ORDER_KEY = "expenseCycle.tagOrder";
+export type TagSettings = { tagColors: TagColors; tagOrder: string[] };
+const colorsKey = "expenseCycle.tagColors";
+const orderKey = "expenseCycle.tagOrder";
 
-function loadTagColors(): TagColors {
-  try {
-    const raw = localStorage.getItem(TAG_COLORS_KEY);
-    if (!raw) return {};
-    const obj = JSON.parse(raw) as TagColors;
-    return obj && typeof obj === "object" ? obj : {};
-  } catch {
-    return {};
+export function validateColors(value: unknown): TagColors {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.values(value).some((color) => typeof color !== "string")) {
+    throw new Error("標籤顏色格式錯誤");
   }
+  return value as TagColors;
 }
 
-function saveTagColors(map: TagColors) {
-  localStorage.setItem(TAG_COLORS_KEY, JSON.stringify(map));
+export function validateOrder(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some((tag) => typeof tag !== "string" || !tag.trim())) {
+    throw new Error("標籤排序格式錯誤");
+  }
+  return Array.from(new Set(value));
 }
 
-function loadTagOrder(): string[] {
-  try {
-    const raw = localStorage.getItem(TAG_ORDER_KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) return [];
-    return arr.filter((x) => typeof x === "string");
-  } catch {
-    return [];
-  }
-}
-
-function saveTagOrder(order: string[]) {
-  localStorage.setItem(TAG_ORDER_KEY, JSON.stringify(order));
-}
-
-function normalizeOrder(input: string[]): string[] {
-  return Array.from(new Set(input.map((t) => t.trim()).filter(Boolean)));
-}
-
-export function useTagColors() {
-  const [tagColors, setTagColors] = React.useState<TagColors>(() =>
-    loadTagColors()
-  );
-  const [tagOrderState, setTagOrderState] = React.useState<string[]>(() =>
-    loadTagOrder()
-  );
-
-  function setTagColor(tag: string, color: string) {
-    setTagColors((prev) => {
-      const next = { ...prev };
-      if (!color) delete next[tag];
-      else next[tag] = color;
-      saveTagColors(next);
-      return next;
-    });
-  }
-
-  function replaceAll(next: TagColors) {
-    setTagColors(next);
-    saveTagColors(next);
-  }
-
-  // ✅ 同時支援 setTagOrder(nextArray) 與 setTagOrder(prev => nextArray)
-  type TagOrderUpdater = string[] | ((prev: string[]) => string[]);
-
-  function setTagOrder(updater: TagOrderUpdater) {
-    setTagOrderState((prev) => {
-      const nextRaw = typeof updater === "function" ? updater(prev) : updater;
-      const next = normalizeOrder(nextRaw);
-      saveTagOrder(next);
-      return next;
-    });
-  }
-
-  function renameTagInOrder(oldTag: string, newTag: string) {
-    const next = newTag.trim();
-    if (!next) return;
-
-    setTagOrder((prev) => prev.map((t) => (t === oldTag ? next : t)));
-  }
-
-  function removeTagFromOrder(tag: string) {
-    setTagOrder((prev) => prev.filter((t) => t !== tag));
-  }
-
+export function readLegacyTags(storage: Storage): TagSettings {
   return {
-    tagColors,
-    setTagColor,
-    replaceAll,
-    setTagColors,
-
-    // ✅ 對外提供穩定名稱
-    tagOrder: tagOrderState,
-    setTagOrder,
-    renameTagInOrder,
-    removeTagFromOrder,
+    tagColors: validateColors(JSON.parse(storage.getItem(colorsKey) ?? "{}")),
+    tagOrder: validateOrder(JSON.parse(storage.getItem(orderKey) ?? "[]")),
   };
+}
+
+export function clearLegacyTags() {
+  try {
+    localStorage.removeItem(colorsKey);
+    localStorage.removeItem(orderKey);
+  } catch {
+    // 已完成升級，舊快取即使留存也不再讀取。
+  }
 }

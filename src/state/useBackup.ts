@@ -1,3 +1,4 @@
+import { validateColors, type TagSettings } from "./useTagColors";
 import type { BackupPayload } from "./useItems";
 import { todayISO_UTC8 } from "../utils/dates";
 import { useCallback, useRef, useState } from "react";
@@ -13,32 +14,15 @@ function defaultResult(): ImportResult {
   return { open: false, success: true, message: "" };
 }
 
-function validateTagColors(raw: unknown): TagColors {
-  if (raw === undefined) return {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("備份內容格式錯誤（tagColors）");
-  }
-
-  const out: TagColors = {};
-  for (const [tag, color] of Object.entries(raw)) {
-    if (typeof color !== "string") {
-      throw new Error(`備份內容格式錯誤（tagColors.${tag}）`);
-    }
-    out[tag] = color;
-  }
-  return out;
-}
-
 export function useBackup(args: {
   exportBackup: () => BackupPayload;
-  importBackupReplace: (raw: unknown) => Promise<void>;
+  importBackupReplace: (raw: unknown, tags: Partial<TagSettings>) => Promise<void>;
 
   tagColors: TagColors;
-  replaceTagColors: (next: TagColors) => void;
 
   onImportDone?: () => void;
 }) {
-  const { exportBackup, importBackupReplace, tagColors, replaceTagColors, onImportDone } = args;
+  const { exportBackup, importBackupReplace, tagColors, onImportDone } = args;
 
   const [result, setResult] = useState<ImportResult>(defaultResult);
 
@@ -85,13 +69,7 @@ export function useBackup(args: {
 
         const colors = raw && typeof raw === "object" && "tagColors" in raw
           ? raw.tagColors : undefined;
-        const nextTagColors = validateTagColors(colors);
-        const hasTagColors = colors !== undefined;
-
-        await importBackupReplace(raw);
-
-        // items 匯入成功後才更新 tagColors，避免失敗時留下部分匯入狀態。
-        if (hasTagColors) replaceTagColors(nextTagColors);
+        await importBackupReplace(raw, colors === undefined ? {} : { tagColors: validateColors(colors) });
 
         setResult({
           open: true,
@@ -110,7 +88,7 @@ export function useBackup(args: {
         importing.current = false;
       }
     },
-    [importBackupReplace, replaceTagColors, onImportDone]
+    [importBackupReplace, onImportDone]
   );
 
   return {

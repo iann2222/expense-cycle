@@ -29,7 +29,6 @@ import { compareItemsWithNext, type NextDates } from "./utils/sort";
 import { SettingsPage } from "./views/SettingsPage";
 import { expenseTotals } from "./utils/money";
 
-import { useTagColors } from "./state/useTagColors";
 import { useTagOps } from "./state/useTagOps";
 import { useNowUTC8 } from "./state/useNowUTC8";
 import { ImportResultDialog } from "./components/ImportResultDialog";
@@ -57,6 +56,7 @@ export default function App({
   };
 }) {
   const {
+    tagColors, tagOrder,
     loading,
     loadError,
     items,
@@ -89,9 +89,16 @@ export default function App({
     undefined,
   );
 
-  // tag colors (moved to hook)
-  const { tagColors, setTagColor, replaceAll, tagOrder, setTagOrder } =
-    useTagColors();
+  function setTagColor(tag: string, color: string) {
+    const next = { ...tagColors };
+    if (color) next[tag] = color;
+    else delete next[tag];
+    reportFailure("更新標籤顏色", updateMany([], { tagColors: next }));
+  }
+
+  function setTagOrder(order: string[]) {
+    reportFailure("更新標籤排序", updateMany([], { tagOrder: order }));
+  }
 
   // now/time (UTC+8) (moved to hook)
   const { nowISO, timeHM } = useNowUTC8();
@@ -104,9 +111,7 @@ export default function App({
       Array.from(new Set(tags.map((tag) => tag === from ? to : tag)))
     ),
     tagColors,
-    replaceTagColors: replaceAll,
     tagOrder,
-    setTagOrder,
   });
 
   // timezone warning (moved to hook + component)
@@ -117,7 +122,6 @@ export default function App({
     exportBackup,
     importBackupReplace,
     tagColors,
-    replaceTagColors: replaceAll,
     onImportDone: () => {
       vs.goTo("items");
     },

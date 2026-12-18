@@ -1,49 +1,80 @@
+import { clearLegacyTags, readLegacyTags, type TagSettings } from "./useTagColors.ts";
 import { useEffect, useState } from "react";
 import type { SubscriptionItem } from "../types/models";
 import { addDaysISO_UTC8, isISODate, todayISO_UTC8 } from "../utils/dates.ts";
 
 export const DB_NAME = "expense-cycle-db";
 export const STORE_NAME = "items";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const TAG_STORE = "tagSettings";
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
 
+    let blocked = false;
+    let migrated = false;
+    req.onblocked = () => {
+      blocked = true;
+      reject(new Error("請關閉其他 ExpenseCycle 分頁或視窗後重新載入"));
+    };
     req.onupgradeneeded = () => {
+      if (blocked) {
+        req.transaction?.abort();
+        return;
+      }
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: "id" });
       }
+      try {
+        const tags = db.createObjectStore(TAG_STORE);
+        const legacy = readLegacyTags(localStorage);
+        tags.put(legacy.tagColors, "tagColors");
+        tags.put(legacy.tagOrder, "tagOrder");
+        migrated = true;
+      } catch (error) {
+        req.transaction?.abort();
+        reject(error);
+      }
     };
 
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      if (blocked) return req.result.close();
+      if (migrated) clearLegacyTags();
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
-async function getAllItems(): Promise<SubscriptionItem[]> {
+async function getAllItems(): Promise<TagSettings & { items: SubscriptionItem[] }> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
+    const tx = db.transaction([STORE_NAME, TAG_STORE], "readonly");
+    const colors = tx.objectStore(TAG_STORE).get("tagColors");
+    const order = tx.objectStore(TAG_STORE).get("tagOrder");
     const store = tx.objectStore(STORE_NAME);
     const req = store.getAll();
     db.close();
 
-    req.onsuccess = () => resolve(req.result as SubscriptionItem[]);
-    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => resolve({
+      items: req.result, tagColors: colors.result, tagOrder: order.result,
+    });
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-async function writeItems(write: (store: IDBObjectStore) => void): Promise<void> {
+async function writeItems(write: (store: IDBObjectStore, tags: IDBObjectStore) => void): Promise<void> {
   const db = await openDB();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
+      const tx = db.transaction([STORE_NAME, TAG_STORE], "readwrite");
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error ?? new Error("資料寫入已中止"));
       try {
-        write(tx.objectStore(STORE_NAME));
+        write(tx.objectStore(STORE_NAME), tx.objectStore(TAG_STORE));
       } catch (error) {
         // A synchronous request error must also roll back preceding writes.
         tx.abort();
@@ -63,8 +94,10 @@ function deleteItem(id: string) {
   return writeItems((store) => store.delete(id));
 }
 
-function writeBatch(items: SubscriptionItem[], replace = false) {
-  return writeItems((store) => {
+function writeBatch(items: SubscriptionItem[], changes: Partial<TagSettings>, replace = false) {
+  return writeItems((store, tags) => {
+    if (changes.tagColors) tags.put(changes.tagColors, "tagColors");
+    if (changes.tagOrder) tags.put(changes.tagOrder, "tagOrder");
     if (replace) store.clear();
     for (const item of items) store.put(item);
   });
@@ -182,6 +215,7 @@ export function shouldPurge(item: SubscriptionItem, today: string) {
 
 export function useItems() {
   const [items, setItems] = useState<SubscriptionItem[]>([]);
+  const [tags, setTags] = useState<TagSettings>({ tagColors: {}, tagOrder: [] });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -192,7 +226,7 @@ export function useItems() {
         setLoadError(null);
 
         const today = todayISO_UTC8();
-        const all = await getAllItems();
+        const { items: all, ...loadedTags } = await getAllItems();
 
         const expired = all.filter((it) => shouldPurge(it, today));
         if (expired.length > 0) {
@@ -203,6 +237,7 @@ export function useItems() {
 
         const expiredIds = new Set(expired.map((it) => it.id));
         const kept = all.filter((it) => !expiredIds.has(it.id));
+        setTags(loadedTags);
         setItems(kept);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -223,9 +258,10 @@ export function useItems() {
     setItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
   }
 
-  async function updateMany(changes: SubscriptionItem[]) {
+  async function updateMany(changes: SubscriptionItem[], nextTags: Partial<TagSettings>) {
+    await writeBatch(changes, nextTags);
+    setTags((prev) => ({ ...prev, ...nextTags }));
     if (!changes.length) return;
-    await writeBatch(changes);
     const byId = new Map(changes.map((item) => [item.id, item]));
     setItems((prev) => prev.map((item) => byId.get(item.id) ?? item));
   }
@@ -273,15 +309,17 @@ export function useItems() {
     };
   }
 
-  async function importBackupReplace(payload: unknown) {
+  async function importBackupReplace(payload: unknown, nextTags: Partial<TagSettings>) {
     const nextItems = validateBackupPayload(payload);
 
     // 覆蓋策略：驗證完成後，用單一 transaction 清空並寫入，避免部分匯入。
-    await writeBatch(nextItems, true);
+    await writeBatch(nextItems, nextTags, true);
+    setTags((prev) => ({ ...prev, ...nextTags }));
     setItems(nextItems);
   }
 
   return {
+    ...tags,
     loading,
     loadError,
     items,

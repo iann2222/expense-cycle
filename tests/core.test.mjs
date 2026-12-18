@@ -1,3 +1,4 @@
+import { readLegacyTags } from "../src/state/useTagColors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addDaysISO_UTC8, diffDays, isISODate } from "../src/utils/dates.ts";
@@ -73,4 +74,10 @@ test("加總後才四捨五入，極小正數與零元分開顯示", () => {
   assert.equal(formatNTD(expenseTotals([yearly, yearly]).monthlyEq), "167 NTD");
   assert.equal(formatNTD(5 / 12), "< 1 NTD");
   assert.equal(formatNTD(0), "0 NTD");
+});
+
+test("遷移保留舊標籤顏色與順序，損壞資料不得靜默覆蓋", () => {
+  const storage = { getItem: key => key.endsWith("tagOrder") ? '["B","A"]' : '{"A":"#ffff00"}' };
+  assert.deepEqual(readLegacyTags(storage), { tagColors: { A: "#ffff00" }, tagOrder: ["B", "A"] });
+  assert.throws(() => readLegacyTags({ getItem: () => "null" }));
 });
