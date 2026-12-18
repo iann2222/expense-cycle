@@ -46,6 +46,7 @@ export default function App({
 }: {
   settings: SettingsV1;
   actions: {
+    restoreSettings: (next: SettingsV1) => void;
     setThemeMode: (m: "light" | "dark") => void;
     setShowWeekdayInDayPicker: (v: boolean) => void;
     setStatusWindowDays: (n: number) => void;
@@ -121,7 +122,8 @@ export default function App({
   const backup = useBackup({
     exportBackup,
     importBackupReplace,
-    tagColors,
+    settings,
+    restoreSettings: actions.restoreSettings,
     onImportDone: () => {
       vs.goTo("items");
     },
@@ -355,7 +357,8 @@ export default function App({
               settings={settings}
               actions={actions}
               onExport={backup.exportToFile}
-              onImportFile={backup.importFromFile}
+              onImport={backup.importBackup}
+              backupDisabled={loading || !!loadError}
               origin={window.location.origin}
               dbName={DB_NAME}
               storeName={STORE_NAME}
@@ -390,6 +393,7 @@ export default function App({
       <ImportResultDialog
         open={backup.result.open}
         success={backup.result.success}
+        warning={backup.result.warning}
         message={backup.result.message}
         onClose={backup.closeResult}
       />

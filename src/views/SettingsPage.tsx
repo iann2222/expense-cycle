@@ -1,10 +1,11 @@
+import { prepareBackup, type PreparedBackup } from "../state/useBackup";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 import { useRef, useState } from "react";
 import type { SettingsV1 } from "../state/useSettings";
 import { SettingsView } from "../components/SettingsView";
 
 import {
-  Button,
+  Alert, Checkbox, FormControlLabel, Button,
   Dialog,
   DialogActions,
   DialogContent,
@@ -16,7 +17,7 @@ export function SettingsPage({
   settings,
   actions,
   onExport,
-  onImportFile,
+  onImport, backupDisabled,
   origin,
   dbName,
   storeName,
@@ -39,7 +40,8 @@ export function SettingsPage({
   onExport: () => void;
 
   // ✅ 讓 App 處理匯入
-  onImportFile: (file: File) => void | Promise<void>;
+  onImport: (backup: PreparedBackup, restore: boolean) => Promise<void>;
+  backupDisabled: boolean;
 
   origin: string;
   dbName: string;
@@ -47,15 +49,18 @@ export function SettingsPage({
   itemsCount: { active: number; trash: number; total: number };
 }) {
   // ✅ import confirm dialog state
-  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [pending, setPending] = useState<{ name: string; data: PreparedBackup } | null>(null);
+  const [restore, setRestore] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
 
   // ✅ 為了能清掉 input value（避免同一檔案重選不觸發 onChange）
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   function closeImportConfirm() {
+    if (busy) return;
     setImportConfirmOpen(false);
-    setPendingImportFile(null);
   }
 
   useModalBackHandler(importConfirmOpen, closeImportConfirm);
@@ -67,19 +72,28 @@ export function SettingsPage({
         type="file"
         accept="application/json"
         style={{ display: "none" }}
-        onChange={(e) => {
-          const file = e.target.files?.[0] || null;
-          if (!file) return;
-
-          setPendingImportFile(file);
-          setImportConfirmOpen(true);
-
-          // 先清空 input，避免後續選同一檔案不觸發 change
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
           e.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          setError("");
+          try {
+            const data = prepareBackup(JSON.parse(await file.text()));
+            setPending({ name: file.name, data });
+            setRestore(!!data.settings);
+            setImportConfirmOpen(true);
+          } catch (cause) {
+            setError(cause instanceof SyntaxError ? "備份檔不是有效的 JSON" : String(cause));
+          } finally {
+            setBusy(false);
+          }
         }}
       />
 
+      {error && <Alert severity="error">{error}</Alert>}
       <SettingsView
+        backupDisabled={busy || backupDisabled}
         themeMode={settings.themeMode}
         onToggleTheme={() =>
           actions.setThemeMode(
@@ -110,34 +124,38 @@ export function SettingsPage({
         <DialogTitle>確認匯入並覆蓋</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ whiteSpace: "pre-line" }}>
-            {`此操作會「覆蓋」目前裝置上的所有本機資料（包含全部項目、回收桶等）。
-若尚未匯出檔案備份，則現有資料將全部遺失。
-
-確定要匯入並覆蓋嗎？`}
+            此操作將覆蓋本機支出項目、回收桶及標籤資料，請先備份。回收桶項目會從匯入當天起重新保留 30 天。
           </DialogContentText>
 
-          {pendingImportFile ? (
+          {pending ? (
             <DialogContentText sx={{ mt: 1 }} color="text.secondary">
-              匯入檔案：{pendingImportFile.name}
+              匯入檔案：{pending.name}
             </DialogContentText>
           ) : null}
+          {pending?.data.settings && (
+            <FormControlLabel
+              control={<Checkbox disabled={busy} checked={restore} onChange={(e) => setRestore(e.target.checked)} />}
+              label="同時還原使用者偏好設定"
+            />
+          )}
         </DialogContent>
 
         <DialogActions>
-          <Button onClick={closeImportConfirm}>取消</Button>
+          <Button disabled={busy} onClick={closeImportConfirm}>取消</Button>
 
           <Button
             variant="contained"
             color="error"
+            disabled={busy}
             onClick={async () => {
-              if (!pendingImportFile) return;
-
-              // 先關 dialog（避免匯入期間 UI 卡著）
-              setImportConfirmOpen(false);
-
-              await onImportFile(pendingImportFile);
-
-              setPendingImportFile(null);
+              if (!pending || busy) return;
+              setBusy(true);
+              try {
+                await onImport(pending.data, restore);
+              } finally {
+                setBusy(false);
+                setImportConfirmOpen(false);
+              }
             }}
           >
             匯入並覆蓋

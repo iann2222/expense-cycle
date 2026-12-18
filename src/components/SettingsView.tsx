@@ -39,6 +39,7 @@ export function SettingsView({
   defaultSortOrder,
   onChangeDefaultSortOrder,
 
+  backupDisabled,
   onExport,
   onImportClick,
 
@@ -65,6 +66,7 @@ export function SettingsView({
   defaultSortOrder: SortOrder;
   onChangeDefaultSortOrder: (order: SortOrder) => void;
 
+  backupDisabled: boolean;
   onExport: () => void;
   onImportClick: () => void;
 
@@ -297,10 +299,10 @@ export function SettingsView({
           <Divider sx={{ my: 2 }} />
 
           <Stack direction="row" spacing={1}>
-            <Button variant="outlined" onClick={onExport}>
+            <Button disabled={backupDisabled} variant="outlined" onClick={onExport}>
               匯出
             </Button>
-            <Button variant="outlined" onClick={onImportClick}>
+            <Button disabled={backupDisabled} variant="outlined" onClick={onImportClick}>
               匯入（覆蓋）
             </Button>
           </Stack>

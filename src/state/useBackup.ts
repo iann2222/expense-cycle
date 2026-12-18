@@ -1,100 +1,73 @@
-import { validateColors, type TagSettings } from "./useTagColors";
-import type { BackupPayload } from "./useItems";
-import { todayISO_UTC8 } from "../utils/dates";
-import { useCallback, useRef, useState } from "react";
-import type { TagColors } from "../components/TagsView";
+import { useState, useRef } from "react";
+import { validateColors, validateOrder, type TagSettings } from "./useTagColors.ts";
+import { validateBackupPayload, type BackupPayload } from "./useItems.ts";
+import { validateSettings, type SettingsV1 } from "./useSettings.ts";
+import { todayISO_UTC8 } from "../utils/dates.ts";
 
-type ImportResult = {
-  open: boolean;
-  success: boolean;
-  message: string;
-};
-
-function defaultResult(): ImportResult {
-  return { open: false, success: true, message: "" };
+export function prepareBackup(raw: unknown) {
+  const items = validateBackupPayload(raw);
+  const payload = raw as Record<string, unknown>;
+  const tags: Partial<TagSettings> = {};
+  if (payload.version === 2 || payload.tagColors !== undefined) {
+    tags.tagColors = validateColors(payload.tagColors);
+  }
+  if (payload.version === 2) tags.tagOrder = validateOrder(payload.tagOrder);
+  const settings = payload.version === 2 ? validateSettings(payload.settings) : undefined;
+  return { items, tags, settings };
 }
+
+export type PreparedBackup = ReturnType<typeof prepareBackup>;
 
 export function useBackup(args: {
   exportBackup: () => BackupPayload;
-  importBackupReplace: (raw: unknown, tags: Partial<TagSettings>) => Promise<void>;
-
-  tagColors: TagColors;
-
-  onImportDone?: () => void;
+  importBackupReplace: (items: BackupPayload["items"], tags: Partial<TagSettings>) => Promise<void>;
+  settings: SettingsV1;
+  restoreSettings: (settings: SettingsV1) => void;
+  onImportDone: () => void;
 }) {
-  const { exportBackup, importBackupReplace, tagColors, onImportDone } = args;
+  const [result, setResult] = useState({ open: false, success: true, warning: false, message: "" });
+  const importing = useRef(false);
 
-  const [result, setResult] = useState<ImportResult>(defaultResult);
-
-  const closeResult = useCallback(() => {
-    setResult((p) => ({ ...p, open: false }));
-  }, []);
-
-  const exportToFile = useCallback(() => {
-    const payload = exportBackup();
-    const wrapped = { ...payload, tagColors };
-
-    const blob = new Blob([JSON.stringify(wrapped, null, 2)], {
-      type: "application/json",
-    });
+  function exportToFile() {
+    const payload = { ...args.exportBackup(), settings: args.settings };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-
     const a = document.createElement("a");
     a.href = url;
     a.download = `expense-cycle-backup-${todayISO_UTC8()}.json`;
     a.click();
-
     URL.revokeObjectURL(url);
-  }, [exportBackup, tagColors]);
+  }
 
-  const importing = useRef(false);
-  const importFromFile = useCallback(
-    async (file: File) => {
-      if (importing.current) return;
-      importing.current = true;
+  async function importBackup(data: PreparedBackup, restore: boolean) {
+    if (importing.current) return;
+    importing.current = true;
+    try {
+      await args.importBackupReplace(data.items, data.tags);
+    } catch (error) {
+      setResult({ open: true, success: false, warning: false, message: `匯入失敗：${String(error)}` });
+      return;
+    } finally {
+      importing.current = false;
+    }
+
+    let warning = false;
+    let message = "已匯入項目、回收桶與標籤資料，保留本機偏好設定。";
+    if (restore && data.settings) {
       try {
-        const text = await file.text();
-
-        let raw: unknown;
-        try {
-          raw = JSON.parse(text);
-        } catch {
-          setResult({
-            open: true,
-            success: false,
-            message: "匯入失敗：不是有效的 JSON",
-          });
-          return;
-        }
-
-        const colors = raw && typeof raw === "object" && "tagColors" in raw
-          ? raw.tagColors : undefined;
-        await importBackupReplace(raw, colors === undefined ? {} : { tagColors: validateColors(colors) });
-
-        setResult({
-          open: true,
-          success: true,
-          message: "匯入完成（已覆蓋本機資料）",
-        });
-
-        onImportDone?.();
-      } catch (e) {
-        setResult({
-          open: true,
-          success: false,
-          message: `匯入失敗：${e instanceof Error ? e.message : String(e)}`,
-        });
-      } finally {
-        importing.current = false;
+        args.restoreSettings(data.settings);
+        message = "已匯入項目、回收桶與標籤資料，並還原偏好設定。";
+      } catch {
+        warning = true;
+        message = "項目、回收桶與標籤資料已匯入，但無法儲存偏好設定，已保留本機偏好。";
       }
-    },
-    [importBackupReplace, onImportDone]
-  );
+    }
+    setResult({ open: true, success: true, warning, message });
+    args.onImportDone();
+  }
 
   return {
-    exportToFile,
-    importFromFile,
-    result,
-    closeResult,
+    exportToFile, importBackup, result,
+    closeResult: () => setResult((prev) => ({ ...prev, open: false })),
   };
 }

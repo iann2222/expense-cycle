@@ -103,8 +103,8 @@ function writeBatch(items: SubscriptionItem[], changes: Partial<TagSettings>, re
   });
 }
 
-export type BackupPayload = {
-  version: 1;
+export type BackupPayload = TagSettings & {
+  version: 2;
   exportedAtISO: string;
   origin: string;
   dbName: string;
@@ -198,7 +198,7 @@ export function validateBackupPayload(payload: unknown): SubscriptionItem[] {
   if (!payload || typeof payload !== "object") {
     throw new Error("備份內容格式錯誤");
   }
-  if (!("version" in payload) || payload.version !== 1) throw new Error("不支援的備份格式");
+  if (!("version" in payload) || (payload.version !== 1 && payload.version !== 2)) throw new Error("不支援的備份格式");
   if (!("items" in payload) || !Array.isArray(payload.items)) throw new Error("備份內容格式錯誤（items）");
 
   const items = payload.items.map(validateBackupItem);
@@ -206,6 +206,11 @@ export function validateBackupPayload(payload: unknown): SubscriptionItem[] {
     throw new Error("備份內容含有重複的項目 ID");
   }
   return items;
+}
+
+export function renewTrash(items: SubscriptionItem[], today: string) {
+  const purgeAfterISO = addDaysISO_UTC8(today, 30);
+  return items.map((item) => item.deletedAtISO ? { ...item, purgeAfterISO } : item);
 }
 
 export function shouldPurge(item: SubscriptionItem, today: string) {
@@ -300,7 +305,8 @@ export function useItems() {
 
   function exportBackup(): BackupPayload {
     return {
-      version: 1,
+      version: 2,
+      ...tags,
       exportedAtISO: new Date().toISOString(),
       origin: window.location.origin,
       dbName: DB_NAME,
@@ -309,8 +315,8 @@ export function useItems() {
     };
   }
 
-  async function importBackupReplace(payload: unknown, nextTags: Partial<TagSettings>) {
-    const nextItems = validateBackupPayload(payload);
+  async function importBackupReplace(items: SubscriptionItem[], nextTags: Partial<TagSettings>) {
+    const nextItems = renewTrash(items, todayISO_UTC8());
 
     // 覆蓋策略：驗證完成後，用單一 transaction 清空並寫入，避免部分匯入。
     await writeBatch(nextItems, nextTags, true);

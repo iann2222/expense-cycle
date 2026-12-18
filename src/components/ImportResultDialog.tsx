@@ -11,11 +11,13 @@ import { useModalBackHandler } from "../state/useModalBackHandler";
 
 export function ImportResultDialog({
   open,
+  warning,
   success,
   message,
   onClose,
 }: {
   open: boolean;
+  warning: boolean;
   success: boolean;
   message: string;
   onClose: () => void;
@@ -25,10 +27,10 @@ export function ImportResultDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{success ? "匯入成功" : "匯入失敗"}</DialogTitle>
+      <DialogTitle>{warning ? "偏好設定未還原" : success ? "匯入成功" : "匯入失敗"}</DialogTitle>
 
       <DialogContent>
-        <Alert severity={success ? "success" : "error"} sx={{ mb: 1.5 }}>
+        <Alert severity={warning ? "warning" : success ? "success" : "error"} sx={{ mb: 1.5 }}>
           {message}
         </Alert>
 

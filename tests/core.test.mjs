@@ -1,10 +1,11 @@
+import { prepareBackup } from "../src/state/useBackup.ts";
 import { readLegacyTags } from "../src/state/useTagColors.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addDaysISO_UTC8, diffDays, isISODate } from "../src/utils/dates.ts";
 import { computeNextDates } from "../src/utils/recurrence.ts";
 import { expenseTotals, formatNTD, toMonthlyAmount, toYearlyAmount } from "../src/utils/money.ts";
-import { shouldPurge, validateBackupPayload } from "../src/state/useItems.ts";
+import { renewTrash, shouldPurge, validateBackupPayload } from "../src/state/useItems.ts";
 
 const item = {
   id: "a", name: "房租", currency: "TWD", cycle: "monthly", amount: 1000,
@@ -80,4 +81,35 @@ test("遷移保留舊標籤顏色與順序，損壞資料不得靜默覆蓋", ()
   const storage = { getItem: key => key.endsWith("tagOrder") ? '["B","A"]' : '{"A":"#ffff00"}' };
   assert.deepEqual(readLegacyTags(storage), { tagColors: { A: "#ffff00" }, tagOrder: ["B", "A"] });
   assert.throws(() => readLegacyTags({ getItem: () => "null" }));
+});
+
+const settings = {
+  version: 1, themeMode: "light", defaultSortKey: "name", defaultSortOrder: "desc",
+  defaultViewMode: "monthly", alertDays: -1, statusWindowDays: 7, showWeekdayInDayPicker: false,
+};
+const backup = { version: 2, items: [item, trash], tagColors: { A: "#123456" }, tagOrder: ["A"], settings };
+
+test("v1 保留本機偏好與排序，v2 帶入完整設定", () => {
+  const old = prepareBackup({ version: 1, items: [item], tagColors: backup.tagColors });
+  assert.equal(old.settings, undefined);
+  assert.deepEqual(old.tags, { tagColors: backup.tagColors });
+  const next = prepareBackup(backup);
+  assert.deepEqual(next.settings, settings);
+  assert.deepEqual(next.tags.tagOrder, ["A"]);
+});
+
+test("拒絕不支援版本與損壞的 v2 內容", () => {
+  for (const invalid of [{ version: 3 }, { tagColors: null }, { tagOrder: [1] },
+    { settings: undefined }, { settings: { ...settings, themeMode: "blue" } }]) {
+    assert.throws(() => prepareBackup({ ...backup, ...invalid }));
+  }
+});
+
+test("還原後保留原刪除日期，完整保留後續 30 天", () => {
+  const [active, deleted] = renewTrash([item, trash], "2026-12-18");
+  assert.deepEqual(active, item);
+  assert.equal(deleted.deletedAtISO, trash.deletedAtISO);
+  assert.equal(deleted.purgeAfterISO, "2027-01-17");
+  assert.equal(shouldPurge(deleted, "2027-01-17"), false);
+  assert.equal(shouldPurge(deleted, "2027-01-18"), true);
 });

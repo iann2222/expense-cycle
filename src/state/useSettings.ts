@@ -78,6 +78,23 @@ function loadSettings(): SettingsV1 {
   }
 }
 
+export function validateSettings(raw: unknown): SettingsV1 {
+  const value = raw as Partial<SettingsV1> | null;
+  if (!value || value.version !== 1 ||
+      !["dark", "light"].includes(value.themeMode ?? "") ||
+      !["monthly", "yearly", "original"].includes(value.defaultViewMode ?? "") ||
+      !["name", "amount", "dueDate"].includes(value.defaultSortKey ?? "") ||
+      !["asc", "desc"].includes(value.defaultSortOrder ?? "") ||
+      typeof value.showWeekdayInDayPicker !== "boolean" ||
+      value.alertDays !== clampReminderDays(Number(value.alertDays)) ||
+      value.statusWindowDays !== clampReminderDays(Number(value.statusWindowDays))) {
+    throw new Error("偏好設定格式錯誤");
+  }
+  return Object.fromEntries(Object.keys(defaultSettings).map((key) =>
+    [key, value[key as keyof SettingsV1]]
+  )) as SettingsV1;
+}
+
 function saveSettings(s: SettingsV1) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
 }
@@ -104,6 +121,10 @@ export function useSettings() {
 
   const actions = React.useMemo(
     () => ({
+      restoreSettings: (next: SettingsV1) => {
+        saveSettings(next);
+        setSettings(next);
+      },
       setThemeMode: (mode: ThemeMode) => patch({ themeMode: mode }),
 
       setShowWeekdayInDayPicker: (v: boolean) =>
