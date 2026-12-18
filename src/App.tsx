@@ -1,11 +1,12 @@
+import { useItemList } from "./state/useItemList";
+import { errorMessage } from "./utils/errors";
 import type { SettingsActions } from "./state/useSettings";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SubscriptionItem } from "./types/models";
 import type { SettingsV1 } from "./types/settings";
 import { useItems } from "./state/useItems";
 import { DB_NAME, STORE_NAME } from "./storage/database";
 import { useViewState } from "./state/useViewState";
-import { computeNextDates } from "./utils/recurrence";
 
 import {
   AppBar,
@@ -26,10 +27,7 @@ import { ItemsView } from "./views/ItemsView";
 import { TrashView } from "./views/TrashView";
 import { AnalysisPage } from "./views/AnalysisPage";
 
-import { matchesSearch, matchesTagsOR } from "./utils/search";
-import { compareItemsWithNext, type NextDates } from "./utils/sort";
 import { SettingsPage } from "./views/SettingsPage";
-import { expenseTotals } from "./utils/money";
 
 import { summarizeTags } from "./utils/tags";
 import { useNowUTC8 } from "./state/useNowUTC8";
@@ -66,7 +64,7 @@ export default function App({
     importBackupReplace,
   } = useItems();
 
-  const vs = useViewState(settings);
+  const viewState = useViewState(settings);
 
   // Android PWA 狀態列固定使用黑色，避免系統分隔線在深色模式露出異色。
   useEffect(() => {
@@ -88,27 +86,25 @@ export default function App({
 
   async function renameTag(tag: string, to: string) {
     await updateTags({ kind: "rename", tag, to });
-    vs.setSelectedTags((tags) => Array.from(new Set(tags.map((t) => t === tag ? to : t))));
+    viewState.setSelectedTags((tags) => Array.from(new Set(tags.map((t) => t === tag ? to : t))));
   }
 
-  // timezone warning (moved to hook + component)
   const tz = useTzWarningUTC8();
 
-  // backup export/import (moved to hook)
   const backup = useBackup({
     items, tags: { tagColors, tagOrder },
     importBackupReplace,
     settings,
     restoreSettings: actions.restoreSettings,
     onImportDone: () => {
-      vs.goTo("items");
+      viewState.goTo("items");
     },
   });
 
   // tags
   const availableTags = useMemo(() => summarizeTags(activeItems).tags, [activeItems]);
 
-  const { setSelectedTags } = vs;
+  const { setSelectedTags } = viewState;
   useEffect(() => {
     setSelectedTags((prev) => {
       if (prev.every((tag) => availableTags.includes(tag))) return prev;
@@ -117,68 +113,38 @@ export default function App({
   }, [availableTags, setSelectedTags]);
 
   const [writeError, setWriteError] = useState("");
-  function reportFailure(operation: string, task: Promise<void>) {
-    task.catch((error) => {
-      setWriteError(`${operation}失敗：${error instanceof Error ? error.message : String(error)}`);
-    });
+  const pending = useRef(new Set<string>());
+  async function reportFailure(operation: string, task: () => Promise<void>, id?: string) {
+    if (id && pending.current.has(id)) return;
+    if (id) pending.current.add(id);
+    try {
+      await task();
+    } catch (error) {
+      setWriteError(`${operation}失敗：${errorMessage(error)}`);
+    } finally {
+      if (id) pending.current.delete(id);
+    }
   }
 
-  // next dates map
-  const nextDateMap = useMemo(() => {
-    const map = new Map<string, NextDates>();
-    for (const it of activeItems) {
-      const { nextPayable, nextDue } = computeNextDates(it, nowISO);
-      map.set(it.id, { nextPayable, nextDue });
-    }
-    return map;
-  }, [activeItems, nowISO]);
+  const { nextDateMap, visibleActiveItems, visibleTrashItems, totals } =
+    useItemList(activeItems, trashItems, nowISO, viewState);
 
-  // visible items (search/filter/sort)
-  const visibleActiveItems = useMemo(() => {
-    return activeItems
-      .filter((it) => matchesSearch(it, vs.searchText))
-      .filter((it) => matchesTagsOR(it, vs.selectedTags))
-      .slice()
-      .sort((a, b) =>
-        compareItemsWithNext(a, b, vs.sortKey, vs.sortOrder, nextDateMap),
-      );
-  }, [
-    activeItems,
-    vs.searchText,
-    vs.selectedTags,
-    vs.sortKey,
-    vs.sortOrder,
-    nextDateMap,
-  ]);
-
-  const visibleTrashItems = useMemo(() => {
-    return trashItems
-      .slice()
-      .sort((a, b) =>
-        (b.deletedAtISO || "").localeCompare(a.deletedAtISO || ""),
-      );
-  }, [trashItems]);
-
-  const totals = useMemo(() => expenseTotals(visibleActiveItems), [visibleActiveItems]);
-
-  const inTagsView = vs.view === "tags";
-
-  const appTitle = (() => {
-    if (vs.view === "tags") return "標籤管理";
-    if (vs.view === "analysis") return "分析報表";
-    if (vs.view === "settings") return "設定";
-    if (vs.view === "trash") return "回收桶";
-    return "ExpenseCycle"; // items 首頁
-  })();
+  const appTitle = {
+    items: "ExpenseCycle",
+    tags: "標籤管理",
+    analysis: "分析報表",
+    settings: "設定",
+    trash: "回收桶",
+  }[viewState.view];
 
   function handleTopLeftClick() {
     // tags / analysis / settings / trash：左上角 = 回首頁
-    if (vs.view !== "items") {
-      vs.goTo("items");
+    if (viewState.view !== "items") {
+      viewState.goTo("items");
       return;
     }
     // items：左上角 = 開選單
-    vs.openDrawer();
+    viewState.openDrawer();
   }
 
   return (
@@ -190,16 +156,16 @@ export default function App({
           bgcolor:
             theme.palette.mode === "dark"
               ? "rgba(255,255,255,0.04)" // 深色主題：保留你原本的霧面效果
-              : "#4d83daff", // 淺色主題：指定底色
+              : "#4d83daff",
 
           color: "#ffffffff",
 
           backdropFilter:
-            theme.palette.mode === "dark" ? "saturate(180%) blur(6px)" : "none", // 淺色通常不需要霧化，可留可不留
+            theme.palette.mode === "dark" ? "saturate(180%) blur(6px)" : "none",
 
           borderBottom: "1px solid",
           borderColor:
-            theme.palette.mode === "dark" ? "divider" : "transparent", // 淺色底色固定時通常不需要底線
+            theme.palette.mode === "dark" ? "divider" : "transparent",
         })}
       >
         <Toolbar>
@@ -207,11 +173,11 @@ export default function App({
             edge="start"
             sx={{
               mr: 1,
-              color: "#fff", // 強制圖示為白色
+              color: "#fff",
             }}
             onClick={handleTopLeftClick}
           >
-            {vs.view !== "items" ? <ArrowBackIcon /> : <MenuIcon />}
+            {viewState.view !== "items" ? <ArrowBackIcon /> : <MenuIcon />}
           </IconButton>
 
           <Typography
@@ -230,59 +196,44 @@ export default function App({
       <Toolbar />
 
       <AppDrawer
-        open={vs.drawerOpen}
-        onClose={vs.closeDrawer}
+        open={viewState.drawerOpen}
+        onClose={viewState.closeDrawer}
         nowISO={nowISO}
         timeHM={timeHM}
-        searchText={vs.searchText}
-        onSearchChange={vs.setSearchText}
+        searchText={viewState.searchText}
+        onSearchChange={viewState.setSearchText}
         availableTags={availableTags}
-        selectedTags={vs.selectedTags}
-        onToggleTag={vs.toggleTag}
-        onClearFilters={vs.clearFilters}
+        selectedTags={viewState.selectedTags}
+        onToggleTag={viewState.toggleTag}
+        onClearFilters={viewState.clearFilters}
         tagColors={tagColors}
-        sortKey={vs.sortKey}
-        sortOrder={vs.sortOrder}
-        onChangeSortKey={vs.changeSortKey}
-        onChangeSortOrder={vs.changeSortOrder}
-        onResetSortToDefault={vs.resetSortToDefault}
-        viewMode={vs.viewMode}
-        onChangeViewMode={vs.changeViewMode}
-        onResetViewModeToDefault={vs.resetViewModeToDefault}
-        inTagsView={inTagsView}
-        view={vs.view}
-        onGoItems={() => {
-          vs.goTo("items");
-        }}
-        onGoTags={() => {
-          vs.goTo("tags");
-        }}
-        onGoAnalysis={() => {
-          vs.goTo("analysis");
-        }}
-        onGoSettings={() => {
-          vs.goTo("settings");
-        }}
-        onGoTrash={() => {
-          vs.goTo("trash");
-        }}
+        sortKey={viewState.sortKey}
+        sortOrder={viewState.sortOrder}
+        onChangeSortKey={viewState.changeSortKey}
+        onChangeSortOrder={viewState.changeSortOrder}
+        onResetSortToDefault={viewState.resetSortToDefault}
+        viewMode={viewState.viewMode}
+        onChangeViewMode={viewState.changeViewMode}
+        onResetViewModeToDefault={viewState.resetViewModeToDefault}
+        view={viewState.view}
+        onNavigate={viewState.goTo}
       />
 
       <Box sx={{ py: 3 }}>
         <Container maxWidth="sm">
-          {vs.view === "tags" && (
+          {viewState.view === "tags" && (
             <TagsPage
               items={items}
               tagColors={tagColors}
               tagOrder={tagOrder}
-              onReorderTags={(order) => reportFailure("更新標籤排序", updateTags({ kind: "order", order }))}
+              onReorderTags={(order) => reportFailure("更新標籤排序", () => updateTags({ kind: "order", order }))}
               onSetTagColor={(tag, color) => updateTags({ kind: "color", tag, color })}
               onRenameTag={renameTag}
               onRemoveTag={(tag) => updateTags({ kind: "remove", tag })}
             />
           )}
 
-          {vs.view === "items" && (
+          {viewState.view === "items" && (
             <ItemsView
               loading={loading}
               loadError={loadError}
@@ -293,12 +244,12 @@ export default function App({
               nextDateMap={nextDateMap}
               tagColors={tagColors}
               settings={settings}
-              viewMode={vs.viewMode}
+              viewMode={viewState.viewMode}
               totalMonthlyRaw={totals.monthly}
               totalYearlyRaw={totals.yearly}
               totalMonthlyEq={totals.monthlyEq}
               totalYearlyEq={totals.yearlyEq}
-              onChangeViewMode={vs.changeViewMode}
+              onChangeViewMode={viewState.changeViewMode}
               onClickItem={(it) => {
                 setEditing(it);
                 setSession((id) => id + 1);
@@ -312,23 +263,23 @@ export default function App({
               onMarkPaid={(id, dueISO) => {
                 const target = activeItems.find((x) => x.id === id);
                 if (!target) return;
-                reportFailure("標記已繳費", update({ ...target, paidForDueISO: dueISO }));
+                reportFailure("標記已繳費", () => update({ ...target, paidForDueISO: dueISO }), id);
               }}
             />
           )}
 
-          {vs.view === "analysis" && <AnalysisPage items={activeItems} />}
+          {viewState.view === "analysis" && <AnalysisPage items={activeItems} />}
 
-          {vs.view === "trash" && (
+          {viewState.view === "trash" && (
             <TrashView
               items={visibleTrashItems}
-              viewMode={vs.viewMode}
-              onRestore={(id) => reportFailure("還原", restore(id))}
+              viewMode={viewState.viewMode}
+              onRestore={(id) => reportFailure("還原", () => restore(id), id)}
               onRemoveForever={removeForever}
             />
           )}
 
-          {vs.view === "settings" && (
+          {viewState.view === "settings" && (
             <SettingsPage
               settings={settings}
               actions={actions}
@@ -355,15 +306,10 @@ export default function App({
         onClose={() => setDialogOpen(false)}
         showWeekdayInDayPicker={settings.showWeekdayInDayPicker}
         nowISO={nowISO}
-        onSubmit={async (item) => {
-
-          if (editing) await update(item);
-          else await add(item);
-        }}
+        onSubmit={(item) => editing ? update(item) : add(item)}
         onMoveToTrash={softDelete}
       />
 
-      {/* 匯入結果：改用 component */}
       <ImportResultDialog
         open={backup.result.open}
         success={backup.result.success}
@@ -372,7 +318,6 @@ export default function App({
         onClose={backup.closeResult}
       />
 
-      {/* 時區提醒：改用 hook + component */}
       <TzWarningDialog
         open={tz.open}
         tzInfo={tz.tzInfo}
@@ -389,9 +334,9 @@ export default function App({
       <Snackbar open={!!writeError} message={writeError} autoHideDuration={6000}
         onClose={() => setWriteError("")} />
       <Snackbar
-        open={vs.backHintOpen}
+        open={viewState.backHintOpen}
         autoHideDuration={1500}
-        onClose={vs.closeBackHint}
+        onClose={viewState.closeBackHint}
         message="再按一次返回鍵後退出"
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         slotProps={{

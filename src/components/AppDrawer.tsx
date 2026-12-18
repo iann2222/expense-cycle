@@ -1,3 +1,4 @@
+import type { View } from "../state/useViewState";
 import { getTagColor, pickReadableTextColor } from "../utils/colors";
 import * as React from "react";
 import type { ViewMode, SortKey, SortOrder } from "../types/settings";
@@ -56,13 +57,8 @@ export function AppDrawer({
   onResetViewModeToDefault,
 
   // navigation
-  inTagsView,
   view,
-  onGoItems,
-  onGoTags,
-  onGoAnalysis,
-  onGoSettings,
-  onGoTrash,
+  onNavigate,
 }: {
   open: boolean;
   onClose: () => void;
@@ -89,15 +85,10 @@ export function AppDrawer({
   onChangeViewMode: (m: ViewMode) => void;
   onResetViewModeToDefault: () => void;
 
-  inTagsView: boolean;
-  view: "items" | "tags" | "analysis" | "settings" | "trash";
-  onGoItems: () => void;
-  onGoTags: () => void;
-  onGoAnalysis: () => void;
-  onGoSettings: () => void;
-  onGoTrash: () => void;
+  view: View;
+  onNavigate: (view: View) => void;
 }) {
-  const showItemTools = !inTagsView && view === "items";
+  const showItemTools = view === "items";
 
   // 控制「首頁」的綁定操作展開/收起
   const [itemsToolsOpen, setItemsToolsOpen] = React.useState(false);
@@ -143,10 +134,10 @@ export function AppDrawer({
           <AccordionSummary
             expandIcon={<ExpandMoreIcon />}
             component={ListItemButton}
-            selected={!inTagsView && view === "items"}
+            selected={view === "items"}
             onClick={() => {
               // 點整列：先導到 items（若不在 items），再由 onChange 決定要不要展開
-              if (inTagsView || view !== "items") onGoItems();
+              if (view !== "items") onNavigate("items");
             }}
             sx={{
               px: 2,
@@ -366,15 +357,15 @@ export function AppDrawer({
 
         {/* ===== 其餘導航（會被 Accordion 展開推到下面）===== */}
         <List>
-          <ListItemButton selected={inTagsView} onClick={onGoTags}>
+          <ListItemButton selected={view === "tags"} onClick={() => onNavigate("tags")}>
             <LabelIcon fontSize="small" style={{ marginRight: 12 }} />
             <ListItemText primary="標籤管理" />
           </ListItemButton>
 
           <ListItemButton
-            selected={!inTagsView && view === "analysis"}
+            selected={view === "analysis"}
             onClick={() => {
-              onGoAnalysis();
+              onNavigate("analysis");
               onClose();
             }}
           >
@@ -388,16 +379,16 @@ export function AppDrawer({
           <Divider />
           <List>
             <ListItemButton
-              selected={!inTagsView && view === "settings"}
-              onClick={onGoSettings}
+              selected={view === "settings"}
+              onClick={() => onNavigate("settings")}
             >
               <SettingsIcon fontSize="small" style={{ marginRight: 12 }} />
               <ListItemText primary="設定" />
             </ListItemButton>
 
             <ListItemButton
-              selected={!inTagsView && view === "trash"}
-              onClick={onGoTrash}
+              selected={view === "trash"}
+              onClick={() => onNavigate("trash")}
             >
               <RestoreFromTrashIcon
                 fontSize="small"

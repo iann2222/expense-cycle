@@ -163,3 +163,15 @@ test("本機偏好容錯，但備份不接受缺漏、越界或型別錯誤的�
   assert.equal(normalizeSettings({ version: 1, alertDays: 11 }).alertDays, 9);
   assert.equal(validateSettings({ ...defaultSettings, alertDays: -1 }).alertDays, -1);
 });
+
+import { getPaymentStatus } from "../src/utils/paymentStatus.ts";
+
+test("已繳費僅關閉當期警示，不影響剩餘天數或下期警示", () => {
+  const due = "2026-02-28";
+  const paid = { paidForDueISO: due };
+  assert.deepEqual(getPaymentStatus(paid, due, due, defaultSettings),
+    { alert: false, statusText: "今天到期" });
+  assert.equal(getPaymentStatus(paid, "2026-03-31", "2026-03-28", defaultSettings).alert, true);
+  assert.deepEqual(getPaymentStatus({}, due, due, { alertDays: -1, statusWindowDays: -1 }),
+    { alert: false, statusText: undefined });
+});

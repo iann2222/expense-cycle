@@ -19,9 +19,7 @@ import {
 } from "@mui/material";
 import {
   formatNTD,
-  formatOriginalLabel,
-  toMonthlyAmount,
-  toYearlyAmount,
+  formatItemAmount,
 } from "../utils/money";
 
 export function TrashView({
@@ -46,11 +44,7 @@ export function TrashView({
   return (
     <Stack spacing={2}>
       {items.map((item) => {
-        let amountLabel: string;
-        if (viewMode === "original") amountLabel = formatOriginalLabel(item);
-        else if (viewMode === "monthly")
-          amountLabel = formatNTD(toMonthlyAmount(item));
-        else amountLabel = formatNTD(toYearlyAmount(item));
+        const amountLabel = formatItemAmount(item, viewMode);
 
         return (
           <Card

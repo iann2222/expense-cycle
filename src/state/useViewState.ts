@@ -10,7 +10,6 @@ import type {
 export type View = "items" | "tags" | "analysis" | "settings" | "trash";
 
 const EXIT_WINDOW_MS = 2000;
-const HINT_AUTO_CLOSE_MS = 1800;
 
 // 定義 History State 形狀，確保型別安全
 type EcState =
@@ -25,8 +24,20 @@ function makeGuardState(): EcState {
 }
 
 // 判斷當前 state 是否為我們控制的
-function isEcState(s: any): s is EcState {
-  return !!s && s.__ec === true && (s.kind === "view" || s.kind === "guard");
+function isEcState(s: unknown): s is EcState {
+  if (!s || typeof s !== "object" || !("__ec" in s) || s.__ec !== true ||
+      !("kind" in s) || !("view" in s)) return false;
+  if (s.kind === "guard") return s.view === "items";
+  return s.kind === "view" && ["items", "tags", "analysis", "settings", "trash"].includes(String(s.view));
+}
+
+function pushGuard() {
+  window.history.pushState(makeGuardState(), "", window.location.href);
+}
+
+function rebuildItemsGuard() {
+  window.history.replaceState(makeViewState("items"), "", window.location.href);
+  pushGuard();
 }
 
 export function useViewState(settings: SettingsV1) {
@@ -52,15 +63,13 @@ export function useViewState(settings: SettingsV1) {
   const viewModeTouchedRef = React.useRef(false);
   const sortTouchedRef = React.useRef(false);
 
-  // ===== Back / history 控制核心 =====
-  const internalNavRef = React.useRef(false);
+  // TODO: 將返回流程改為單一狀態機，先以 Android PWA 實測確認
+  // 對話框 > 選單 > 子頁 > 首頁連按兩次退出的優先順序。
   const allowExitOnceRef = React.useRef(false);
   const lastBackAtRef = React.useRef(0);
   const interactedRef = React.useRef(false);
-  const guardReadyRef = React.useRef(false);
 
   const [backHintOpen, setBackHintOpen] = React.useState(false);
-  const hintTimerRef = React.useRef<number | null>(null);
 
   // 初始化設定同步
   React.useEffect(() => {
@@ -76,37 +85,6 @@ export function useViewState(settings: SettingsV1) {
   // 提示視窗控制
   function closeBackHint() {
     setBackHintOpen(false);
-    if (hintTimerRef.current != null) {
-      window.clearTimeout(hintTimerRef.current);
-      hintTimerRef.current = null;
-    }
-  }
-
-  function showBackHint() {
-    setBackHintOpen(true);
-    if (hintTimerRef.current != null) window.clearTimeout(hintTimerRef.current);
-    hintTimerRef.current = window.setTimeout(() => {
-      setBackHintOpen(false);
-      hintTimerRef.current = null;
-    }, HINT_AUTO_CLOSE_MS);
-  }
-
-  function rebuildItemsGuard() {
-    window.history.replaceState(makeViewState("items"), "", window.location.href);
-    window.history.pushState(makeGuardState(), "", window.location.href);
-    guardReadyRef.current = true;
-  }
-
-  function pushGuard() {
-    window.history.pushState(makeGuardState(), "", window.location.href);
-    guardReadyRef.current = true;
-  }
-
-  function ensureGuardReady() {
-    if (typeof window === "undefined") return;
-    if (!interactedRef.current) return;
-    if (guardReadyRef.current) return;
-    rebuildItemsGuard();
   }
 
   // 監聽使用者互動以啟用 History API (Chrome 限制)
@@ -115,7 +93,7 @@ export function useViewState(settings: SettingsV1) {
     const markInteracted = () => {
       if (interactedRef.current) return;
       interactedRef.current = true;
-      ensureGuardReady();
+      rebuildItemsGuard();
     };
     window.addEventListener("pointerdown", markInteracted, { passive: true });
     window.addEventListener("touchstart", markInteracted, { passive: true });
@@ -142,8 +120,6 @@ export function useViewState(settings: SettingsV1) {
     if (typeof window === "undefined") return;
     if (!interactedRef.current) return;
 
-    ensureGuardReady();
-
     if (next === "items") {
       rebuildItemsGuard();
       return;
@@ -157,10 +133,6 @@ export function useViewState(settings: SettingsV1) {
     }
   }
 
-  function backToItems() {
-    setView("items");
-    if (interactedRef.current) rebuildItemsGuard();
-  }
 
   // 其他 UI 邏輯
   function changeViewMode(mode: ViewMode) {
@@ -204,7 +176,6 @@ export function useViewState(settings: SettingsV1) {
     };
 
     const onPopState = () => {
-      // 你原本的放行退出邏輯（第二次 back 讓它真的離開）
       if (allowExitOnceRef.current) {
         resetAllowExitSoon();
         return;
@@ -231,7 +202,6 @@ export function useViewState(settings: SettingsV1) {
 
         // 2) 非首頁：返回鍵先回首頁（不動 history，因為此時已經落在 Guard 上）
         if (v !== "items") {
-          internalNavRef.current = true;
           setView("items");
           return;
         }
@@ -250,7 +220,7 @@ export function useViewState(settings: SettingsV1) {
 
         // 第一次 back：提示 + 補 Guard（避免直接退出）
         lastBackAtRef.current = now;
-        showBackHint();
+        setBackHintOpen(true);
         pushGuard();
       }, 0);
     };
@@ -284,7 +254,6 @@ export function useViewState(settings: SettingsV1) {
     openDrawer,
     closeDrawer,
     goTo,
-    backToItems,
     changeViewMode,
     resetViewModeToDefault,
     changeSortKey,

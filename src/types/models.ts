@@ -21,3 +21,5 @@ export type SubscriptionItem = {
   deletedAtISO?: string;
   purgeAfterISO?: string;
 };
+
+export type NextDates = { nextPayable: string; nextDue: string };

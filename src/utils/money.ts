@@ -1,3 +1,4 @@
+import type { ViewMode } from "../types/settings";
 import type { SubscriptionItem } from "../types/models";
 
 export function formatNTD(n: number) {
@@ -27,4 +28,9 @@ export function expenseTotals(items: SubscriptionItem[]) {
     else yearly += item.amount;
   }
   return { monthly, yearly, monthlyEq: monthly + yearly / 12, yearlyEq: yearly + monthly * 12 };
+}
+
+export function formatItemAmount(item: SubscriptionItem, mode: ViewMode) {
+  if (mode === "original") return formatOriginalLabel(item);
+  return formatNTD(mode === "monthly" ? toMonthlyAmount(item) : toYearlyAmount(item));
 }

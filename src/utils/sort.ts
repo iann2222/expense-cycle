@@ -1,7 +1,5 @@
-import type { SubscriptionItem } from "../types/models";
+import type { SubscriptionItem, NextDates } from "../types/models";
 import type { SortKey, SortOrder } from "../types/settings";
-
-export type NextDates = { nextPayable: string; nextDue: string };
 
 export function compareItemsWithNext(
   a: SubscriptionItem,

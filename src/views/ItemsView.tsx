@@ -1,7 +1,6 @@
 import type { ViewMode, SettingsV1 } from "../types/settings";
-import type { SubscriptionItem } from "../types/models";
+import type { SubscriptionItem, NextDates } from "../types/models";
 import type { TagColors } from "../types/tags";
-import type { NextDates } from "../utils/sort";
 
 import {
   Alert, Button,
@@ -17,12 +16,10 @@ import AddIcon from "@mui/icons-material/Add";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 
 import { ItemCard } from "../components/ItemCard";
-import { diffDays } from "../utils/dates";
+import { getPaymentStatus } from "../utils/paymentStatus";
 import {
   formatNTD,
-  formatOriginalLabel,
-  toMonthlyAmount,
-  toYearlyAmount,
+  formatItemAmount,
 } from "../utils/money";
 
 export function ItemsView({
@@ -41,7 +38,7 @@ export function ItemsView({
   onChangeViewMode,
   onClickItem,
   onAdd,
-  onMarkPaid, // ✅ A) 新增
+  onMarkPaid,
 }: {
   loading: boolean;
   loadError: string | null;
@@ -63,7 +60,6 @@ export function ItemsView({
   onClickItem: (item: SubscriptionItem) => void;
   onAdd: () => void;
 
-  // ✅ A) 先讓 ItemsView 接收一個 callback
   onMarkPaid: (id: string, dueISO: string) => void;
 }) {
   function viewModeLabel(vm: ViewMode) {
@@ -142,34 +138,9 @@ export function ItemsView({
           const payableISO = next?.nextPayable ?? item.payableFromISO;
           const dueISO = next?.nextDue ?? item.dueDateISO;
 
-          const daysLeft = diffDays(nowISO, dueISO);
+          const { alert, statusText } = getPaymentStatus(item, dueISO, nowISO, settings);
 
-          const showStatus =
-            settings.statusWindowDays >= 0 &&
-            daysLeft >= 0 &&
-            daysLeft <= settings.statusWindowDays;
-
-          const statusText = showStatus
-            ? daysLeft === 0
-              ? "今天到期"
-              : `剩 ${daysLeft} 天`
-            : undefined;
-
-          // ✅ B) rawAlert → paidForThisDue → alert
-          const rawAlert =
-            (item.needsAttention ?? true) &&
-            settings.alertDays >= 0 &&
-            daysLeft >= 0 &&
-            daysLeft <= settings.alertDays;
-
-          const paidForThisDue = item.paidForDueISO === dueISO;
-          const alert = rawAlert && !paidForThisDue;
-
-          let amountLabel: string;
-          if (viewMode === "original") amountLabel = formatOriginalLabel(item);
-          else if (viewMode === "monthly")
-            amountLabel = formatNTD(toMonthlyAmount(item));
-          else amountLabel = formatNTD(toYearlyAmount(item));
+          const amountLabel = formatItemAmount(item, viewMode);
 
           return (
             <ItemCard
@@ -181,7 +152,6 @@ export function ItemsView({
               dueISO={dueISO}
               statusText={statusText}
               alert={alert}
-              // ✅ C) 只在紅色警示中顯示「已繳費？」
               markPaidVisible={alert}
               onMarkPaid={() => onMarkPaid(item.id, dueISO)}
               onClick={() => onClickItem(item)}
