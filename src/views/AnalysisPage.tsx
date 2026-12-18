@@ -1,7 +1,7 @@
 // src/views/AnalysisPage.tsx
 import * as React from "react";
 import type { SubscriptionItem } from "../types/models";
-import { toMonthlyAmount, toYearlyAmount, formatNTD } from "../utils/money";
+import { expenseTotals, toMonthlyAmount, toYearlyAmount, formatNTD } from "../utils/money";
 
 import {
   Box,
@@ -30,10 +30,11 @@ export function AnalysisPage({ items }: { items: SubscriptionItem[] }) {
       .map((it) => {
         const amount =
           mode === "monthly"
-            ? Math.round(toMonthlyAmount(it))
-            : Math.round(toYearlyAmount(it));
+            ? toMonthlyAmount(it)
+            : toYearlyAmount(it);
 
         return {
+          item: it,
           id: it.id,
           name: it.name,
           amount,
@@ -67,8 +68,11 @@ export function AnalysisPage({ items }: { items: SubscriptionItem[] }) {
   );
 
   const total = React.useMemo(
-    () => includedRows.reduce((acc, r) => acc + r.amount, 0),
-    [includedRows],
+    () => {
+      const totals = expenseTotals(includedRows.map((row) => row.item));
+      return mode === "monthly" ? totals.monthlyEq : totals.yearlyEq;
+    },
+    [includedRows, mode],
   );
 
   const maxAmount = React.useMemo(

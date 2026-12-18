@@ -49,8 +49,8 @@ export function TrashView({
         let amountLabel: string;
         if (viewMode === "original") amountLabel = formatOriginalLabel(item);
         else if (viewMode === "monthly")
-          amountLabel = formatNTD(Math.round(toMonthlyAmount(item)));
-        else amountLabel = formatNTD(Math.round(toYearlyAmount(item)));
+          amountLabel = formatNTD(toMonthlyAmount(item));
+        else amountLabel = formatNTD(toYearlyAmount(item));
 
         return (
           <Card

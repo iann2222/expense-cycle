@@ -27,7 +27,7 @@ import { AnalysisPage } from "./views/AnalysisPage";
 import { matchesSearch, matchesTagsOR } from "./utils/search";
 import { compareItemsWithNext, type NextDates } from "./utils/sort";
 import { SettingsPage } from "./views/SettingsPage";
-import { toMonthlyAmount, toYearlyAmount } from "./utils/money";
+import { expenseTotals } from "./utils/money";
 
 import { useTagColors } from "./state/useTagColors";
 import { useTagOps } from "./state/useTagOps";
@@ -181,36 +181,7 @@ export default function App({
       );
   }, [trashItems]);
 
-  // totals for "original"
-  const totalMonthlyRaw = useMemo(() => {
-    return Math.round(
-      visibleActiveItems.reduce(
-        (acc, it) => acc + (it.cycle === "monthly" ? it.amount : 0),
-        0,
-      ),
-    );
-  }, [visibleActiveItems]);
-
-  const totalYearlyRaw = useMemo(() => {
-    return Math.round(
-      visibleActiveItems.reduce(
-        (acc, it) => acc + (it.cycle === "yearly" ? it.amount : 0),
-        0,
-      ),
-    );
-  }, [visibleActiveItems]);
-
-  const totalMonthlyEq = useMemo(() => {
-    return Math.round(
-      visibleActiveItems.reduce((acc, it) => acc + toMonthlyAmount(it), 0),
-    );
-  }, [visibleActiveItems]);
-
-  const totalYearlyEq = useMemo(() => {
-    return Math.round(
-      visibleActiveItems.reduce((acc, it) => acc + toYearlyAmount(it), 0),
-    );
-  }, [visibleActiveItems]);
+  const totals = useMemo(() => expenseTotals(visibleActiveItems), [visibleActiveItems]);
 
   const inTagsView = vs.view === "tags";
 
@@ -343,10 +314,10 @@ export default function App({
               tagColors={tagColors}
               settings={settings}
               viewMode={vs.viewMode}
-              totalMonthlyRaw={totalMonthlyRaw}
-              totalYearlyRaw={totalYearlyRaw}
-              totalMonthlyEq={totalMonthlyEq}
-              totalYearlyEq={totalYearlyEq}
+              totalMonthlyRaw={totals.monthly}
+              totalYearlyRaw={totals.yearly}
+              totalMonthlyEq={totals.monthlyEq}
+              totalYearlyEq={totals.yearlyEq}
               onChangeViewMode={vs.changeViewMode}
               onClickItem={(it) => {
                 setEditing(it);

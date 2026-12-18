@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addDaysISO_UTC8, diffDays, isISODate } from "../src/utils/dates.ts";
 import { computeNextDates } from "../src/utils/recurrence.ts";
-import { toMonthlyAmount, toYearlyAmount } from "../src/utils/money.ts";
+import { expenseTotals, formatNTD, toMonthlyAmount, toYearlyAmount } from "../src/utils/money.ts";
 import { shouldPurge, validateBackupPayload } from "../src/state/useItems.ts";
 
 const item = {
@@ -66,4 +66,11 @@ test("閏年恢復 2 月 29 日", () => {
   const fee = { ...item, cycle: "yearly", dueDateISO: "2024-02-29" };
   assert.equal(computeNextDates(fee, "2025-01-01").nextDue, "2025-02-28");
   assert.equal(computeNextDates(fee, "2028-01-01").nextDue, "2028-02-29");
+});
+
+test("加總後才四捨五入，極小正數與零元分開顯示", () => {
+  const yearly = { ...item, cycle: "yearly" };
+  assert.equal(formatNTD(expenseTotals([yearly, yearly]).monthlyEq), "167 NTD");
+  assert.equal(formatNTD(5 / 12), "< 1 NTD");
+  assert.equal(formatNTD(0), "0 NTD");
 });
