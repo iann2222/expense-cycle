@@ -1,6 +1,7 @@
+import type { SettingsActions } from "./state/useSettings";
 import { useEffect, useMemo, useState } from "react";
 import type { SubscriptionItem } from "./types/models";
-import type { SettingsV1 } from "./state/useSettings";
+import type { SettingsV1 } from "./types/settings";
 import { useItems } from "./state/useItems";
 import { DB_NAME, STORE_NAME } from "./storage/database";
 import { useViewState } from "./state/useViewState";
@@ -46,16 +47,7 @@ export default function App({
   actions,
 }: {
   settings: SettingsV1;
-  actions: {
-    restoreSettings: (next: SettingsV1) => void;
-    setThemeMode: (m: "light" | "dark") => void;
-    setShowWeekdayInDayPicker: (v: boolean) => void;
-    setStatusWindowDays: (n: number) => void;
-    setAlertDays: (n: number) => void;
-    setDefaultViewMode: (m: SettingsV1["defaultViewMode"]) => void;
-    setDefaultSortKey: (k: SettingsV1["defaultSortKey"]) => void;
-    setDefaultSortOrder: (o: SettingsV1["defaultSortOrder"]) => void;
-  };
+  actions: SettingsActions;
 }) {
   const {
     tagColors, tagOrder,
@@ -385,7 +377,13 @@ export default function App({
         open={tz.open}
         tzInfo={tz.tzInfo}
         onClose={tz.close}
-        onDismissToday={tz.dismissToday}
+        onDismissToday={() => {
+          try {
+            tz.dismissToday();
+          } catch {
+            setWriteError("無法儲存今天不再提醒的設定。");
+          }
+        }}
       />
 
       <Snackbar open={!!writeError} message={writeError} autoHideDuration={6000}

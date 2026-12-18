@@ -1,6 +1,6 @@
 import { getTagColor, pickReadableTextColor } from "../utils/colors";
 import * as React from "react";
-import type { DefaultViewMode, SortKey, SortOrder } from "../state/useSettings";
+import type { ViewMode, SortKey, SortOrder } from "../types/settings";
 import type { TagColors } from "../types/tags";
 
 import {
@@ -85,8 +85,8 @@ export function AppDrawer({
   onChangeSortOrder: (o: SortOrder) => void;
   onResetSortToDefault: () => void;
 
-  viewMode: DefaultViewMode;
-  onChangeViewMode: (m: DefaultViewMode) => void;
+  viewMode: ViewMode;
+  onChangeViewMode: (m: ViewMode) => void;
   onResetViewModeToDefault: () => void;
 
   inTagsView: boolean;

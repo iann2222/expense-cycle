@@ -1,4 +1,4 @@
-import type { DefaultViewMode, SettingsV1 } from "../state/useSettings";
+import type { ViewMode, SettingsV1 } from "../types/settings";
 import type { SubscriptionItem } from "../types/models";
 import type { TagColors } from "../types/tags";
 import type { NextDates } from "../utils/sort";
@@ -52,27 +52,27 @@ export function ItemsView({
   nextDateMap: Map<string, NextDates>;
   tagColors: TagColors;
   settings: SettingsV1;
-  viewMode: DefaultViewMode;
+  viewMode: ViewMode;
 
   totalMonthlyRaw: number;
   totalYearlyRaw: number;
   totalMonthlyEq: number;
   totalYearlyEq: number;
 
-  onChangeViewMode: (mode: DefaultViewMode) => void;
+  onChangeViewMode: (mode: ViewMode) => void;
   onClickItem: (item: SubscriptionItem) => void;
   onAdd: () => void;
 
   // ✅ A) 先讓 ItemsView 接收一個 callback
   onMarkPaid: (id: string, dueISO: string) => void;
 }) {
-  function viewModeLabel(vm: DefaultViewMode) {
+  function viewModeLabel(vm: ViewMode) {
     if (vm === "original") return "依原週期";
     if (vm === "monthly") return "月";
     return "年";
   }
 
-  const nextViewMode: DefaultViewMode =
+  const nextViewMode: ViewMode =
     viewMode === "original"
       ? "monthly"
       : viewMode === "monthly"

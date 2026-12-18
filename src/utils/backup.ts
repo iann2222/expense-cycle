@@ -1,7 +1,8 @@
 import type { SubscriptionItem } from "../types/models";
 import type { TagSettings } from "../types/tags";
 import { validateColors, validateOrder } from "./tags.ts";
-import { validateSettings, type SettingsV1 } from "../state/useSettings.ts";
+import { validateSettings } from "./settings.ts";
+import type { SettingsV1 } from "../types/settings";
 import { isISODate } from "./dates.ts";
 
 export type BackupV2 = TagSettings & {

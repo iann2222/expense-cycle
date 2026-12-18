@@ -1,4 +1,3 @@
-import * as React from "react";
 import {
   Box,
   Button,
@@ -12,12 +11,34 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type {
-  DefaultViewMode,
-  SortKey,
-  SortOrder,
-  ThemeMode,
-} from "../state/useSettings";
+import type { SettingsV1 } from "../types/settings";
+import type { SettingsActions } from "../state/useSettings";
+import { reminderDays } from "../utils/settings";
+
+function ReminderDaysField({ label, description, value, onChange }: {
+  label: string;
+  description: string;
+  value: number;
+  onChange: (days: number) => void;
+}) {
+  return (
+    <Stack direction="row" spacing={2} alignItems="flex-start">
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="subtitle2">{label}</Typography>
+        <Typography variant="body2" color="text.secondary">{description}</Typography>
+      </Box>
+      <TextField select size="small" value={value}
+        slotProps={{ select: { SelectDisplayProps: { "aria-label": label } } }}
+        onChange={(e) => onChange(Number(e.target.value))}
+        sx={{ width: 140, flexShrink: 0, mt: 0.25 }}
+      >
+        {reminderDays.map((n) => (
+          <MenuItem key={n} value={n}>{n === -1 ? "不顯示" : n}</MenuItem>
+        ))}
+      </TextField>
+    </Stack>
+  );
+}
 
 const notices = [
   ["時區限制", "本應用目前只支援 UTC+8（Asia/Taipei）。如裝置時區不屬此時區，計算與顯示仍均以 UTC+8 為準。"],
@@ -28,25 +49,8 @@ const notices = [
 ] as const;
 
 export function SettingsView({
-  themeMode,
-  onToggleTheme,
-
-  // 顯示相關偏好
-  showWeekdayInDayPicker,
-  onChangeShowWeekdayInDayPicker,
-  statusWindowDays,
-  onChangeStatusWindowDays,
-  alertDays,
-  onChangeAlertDays,
-
-  defaultViewMode,
-  onChangeDefaultViewMode,
-
-  defaultSortKey,
-  onChangeDefaultSortKey,
-  defaultSortOrder,
-  onChangeDefaultSortOrder,
-
+  settings,
+  actions,
   backupDisabled,
   onExport,
   onImportClick,
@@ -56,24 +60,8 @@ export function SettingsView({
   storeName,
   itemsCount,
 }: {
-  themeMode: ThemeMode;
-  onToggleTheme: () => void;
-
-  showWeekdayInDayPicker: boolean;
-  onChangeShowWeekdayInDayPicker: (v: boolean) => void;
-  statusWindowDays: number;
-  onChangeStatusWindowDays: (n: number) => void;
-  alertDays: number;
-  onChangeAlertDays: (n: number) => void;
-
-  defaultViewMode: DefaultViewMode;
-  onChangeDefaultViewMode: (mode: DefaultViewMode) => void;
-
-  defaultSortKey: SortKey;
-  onChangeDefaultSortKey: (key: SortKey) => void;
-  defaultSortOrder: SortOrder;
-  onChangeDefaultSortOrder: (order: SortOrder) => void;
-
+  settings: SettingsV1;
+  actions: SettingsActions;
   backupDisabled: boolean;
   onExport: () => void;
   onImportClick: () => void;
@@ -83,14 +71,7 @@ export function SettingsView({
   storeName: string;
   itemsCount: { active: number; trash: number; total: number };
 }) {
-  const NO_SHOW = -1;
-  const dayOptions = React.useMemo(() => Array.from({ length: 10 }, (_, i) => i), []); // 0~9
-  const normalize = (n: number) => {
-    // 允許 -1 (不顯示) 或 0~9
-    if (n === NO_SHOW) return NO_SHOW;
-    if (!Number.isFinite(n)) return 0;
-    return Math.max(0, Math.min(9, Math.trunc(n)));
-  };
+  const { themeMode, showWeekdayInDayPicker, defaultSortKey, defaultSortOrder, defaultViewMode } = settings;
 
   return (
     <Stack spacing={2}>
@@ -105,7 +86,7 @@ export function SettingsView({
           <Divider sx={{ my: 2 }} />
 
           <FormControlLabel
-            control={<Switch checked={themeMode === "dark"} onChange={onToggleTheme} />}
+            control={<Switch checked={themeMode === "dark"} onChange={(_, dark) => actions.setThemeMode(dark ? "dark" : "light")} />}
             label={themeMode === "dark" ? "深色主題" : "淺色主題"}
           />
         </CardContent>
@@ -126,61 +107,24 @@ export function SettingsView({
               control={
                 <Switch
                   checked={showWeekdayInDayPicker}
-                  onChange={(e) => onChangeShowWeekdayInDayPicker(e.target.checked)}
+                  onChange={(e) => actions.setShowWeekdayInDayPicker(e.target.checked)}
                 />
               }
               label="在「日」選單中顯示星期，如：2（一）。"
             />
 
-            {/* 剩餘天數提示（溫和） */}
-            <Stack direction="row" spacing={2} alignItems="flex-start">
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="subtitle2">剩餘天數提示（溫和）</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  在距離截止日的指定天數內，會顯示剩餘天數提示。
-                </Typography>
-              </Box>
-
-              <TextField
-                select
-                value={normalize(statusWindowDays)}
-                onChange={(e) => onChangeStatusWindowDays(normalize(Number(e.target.value)))}
-                size="small"
-                sx={{ width: 140, flexShrink: 0, mt: 0.25 }}
-              >
-                <MenuItem value={NO_SHOW}>不顯示</MenuItem>
-                {dayOptions.map((n) => (
-                  <MenuItem key={n} value={n}>
-                    {n}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
-
-            {/* 即將到期警示（強烈） */}
-            <Stack direction="row" spacing={2} alignItems="flex-start">
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="subtitle2">即將到期警示（強烈）</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  在距離截止日的指定天數內，會顯示標色的即將到期警示。
-                </Typography>
-              </Box>
-
-              <TextField
-                select
-                value={normalize(alertDays)}
-                onChange={(e) => onChangeAlertDays(normalize(Number(e.target.value)))}
-                size="small"
-                sx={{ width: 140, flexShrink: 0, mt: 0.25 }}
-              >
-                <MenuItem value={NO_SHOW}>不顯示</MenuItem>
-                {dayOptions.map((n) => (
-                  <MenuItem key={n} value={n}>
-                    {n}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
+            <ReminderDaysField
+              label="剩餘天數提示（溫和）"
+              description="在距離截止日的指定天數內，會顯示剩餘天數提示。"
+              value={settings.statusWindowDays}
+              onChange={actions.setStatusWindowDays}
+            />
+            <ReminderDaysField
+              label="即將到期警示（強烈）"
+              description="在距離截止日的指定天數內，會顯示標色的即將到期警示。"
+              value={settings.alertDays}
+              onChange={actions.setAlertDays}
+            />
           </Stack>
         </CardContent>
       </Card>
@@ -204,19 +148,19 @@ export function SettingsView({
             <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
               <Button
                 variant={defaultSortKey === "dueDate" ? "contained" : "outlined"}
-                onClick={() => onChangeDefaultSortKey("dueDate")}
+                onClick={() => actions.setDefaultSortKey("dueDate")}
               >
                 到期日
               </Button>
               <Button
                 variant={defaultSortKey === "amount" ? "contained" : "outlined"}
-                onClick={() => onChangeDefaultSortKey("amount")}
+                onClick={() => actions.setDefaultSortKey("amount")}
               >
                 金額
               </Button>
               <Button
                 variant={defaultSortKey === "name" ? "contained" : "outlined"}
-                onClick={() => onChangeDefaultSortKey("name")}
+                onClick={() => actions.setDefaultSortKey("name")}
               >
                 名稱
               </Button>
@@ -225,13 +169,13 @@ export function SettingsView({
             <Stack direction="row" spacing={1}>
               <Button
                 variant={defaultSortOrder === "asc" ? "contained" : "outlined"}
-                onClick={() => onChangeDefaultSortOrder("asc")}
+                onClick={() => actions.setDefaultSortOrder("asc")}
               >
                 小 → 大
               </Button>
               <Button
                 variant={defaultSortOrder === "desc" ? "contained" : "outlined"}
-                onClick={() => onChangeDefaultSortOrder("desc")}
+                onClick={() => actions.setDefaultSortOrder("desc")}
               >
                 大 → 小
               </Button>
@@ -248,19 +192,19 @@ export function SettingsView({
           <Stack direction="row" spacing={1}>
             <Button
               variant={defaultViewMode === "original" ? "contained" : "outlined"}
-              onClick={() => onChangeDefaultViewMode("original")}
+              onClick={() => actions.setDefaultViewMode("original")}
             >
               依原週期
             </Button>
             <Button
               variant={defaultViewMode === "monthly" ? "contained" : "outlined"}
-              onClick={() => onChangeDefaultViewMode("monthly")}
+              onClick={() => actions.setDefaultViewMode("monthly")}
             >
               月
             </Button>
             <Button
               variant={defaultViewMode === "yearly" ? "contained" : "outlined"}
-              onClick={() => onChangeDefaultViewMode("yearly")}
+              onClick={() => actions.setDefaultViewMode("yearly")}
             >
               年
             </Button>

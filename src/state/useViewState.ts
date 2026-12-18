@@ -1,11 +1,11 @@
 import { handleModalBack } from "./useModalBackHandler";
 import * as React from "react";
 import type {
-  DefaultViewMode,
+  ViewMode,
   SortKey,
   SortOrder,
   SettingsV1,
-} from "./useSettings";
+} from "../types/settings";
 
 export type View = "items" | "tags" | "analysis" | "settings" | "trash";
 
@@ -39,7 +39,7 @@ export function useViewState(settings: SettingsV1) {
   React.useEffect(() => void (drawerOpenRef.current = drawerOpen), [drawerOpen]);
 
   // 設定與篩選狀態
-  const [viewMode, setViewMode] = React.useState<DefaultViewMode>(
+  const [viewMode, setViewMode] = React.useState<ViewMode>(
     settings.defaultViewMode
   );
   const [sortKey, setSortKey] = React.useState<SortKey>(settings.defaultSortKey);
@@ -163,7 +163,7 @@ export function useViewState(settings: SettingsV1) {
   }
 
   // 其他 UI 邏輯
-  function changeViewMode(mode: DefaultViewMode) {
+  function changeViewMode(mode: ViewMode) {
     viewModeTouchedRef.current = true;
     setViewMode(mode);
   }

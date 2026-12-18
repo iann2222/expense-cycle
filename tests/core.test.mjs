@@ -153,3 +153,13 @@ test("黑白文字對比與特殊標籤名稱", () => {
   assert.equal(pickReadableTextColor("#000080ff"), "#ffffff");
   assert.equal(getTagColor({}, "constructor"), undefined);
 });
+
+import { normalizeSettings, validateSettings, defaultSettings } from "../src/utils/settings.ts";
+
+test("本機偏好容錯，但備份不接受缺漏、越界或型別錯誤的設定", () => {
+  for (const alertDays of [10, -2, 1.5, "3", undefined]) {
+    assert.throws(() => validateSettings({ ...defaultSettings, alertDays }));
+  }
+  assert.equal(normalizeSettings({ version: 1, alertDays: 11 }).alertDays, 9);
+  assert.equal(validateSettings({ ...defaultSettings, alertDays: -1 }).alertDays, -1);
+});

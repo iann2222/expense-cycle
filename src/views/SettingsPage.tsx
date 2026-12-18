@@ -1,7 +1,8 @@
+import type { SettingsActions } from "../state/useSettings";
 import { prepareBackup, type PreparedBackup } from "../utils/backup";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 import { useRef, useState } from "react";
-import type { SettingsV1 } from "../state/useSettings";
+import type { SettingsV1 } from "../types/settings";
 import { SettingsView } from "../components/SettingsView";
 
 import {
@@ -24,22 +25,10 @@ export function SettingsPage({
   itemsCount,
 }: {
   settings: SettingsV1;
-  actions: {
-    setThemeMode: (mode: SettingsV1["themeMode"]) => void;
+  actions: SettingsActions;
 
-    setShowWeekdayInDayPicker: (v: boolean) => void;
-    setStatusWindowDays: (days: number) => void;
-    setAlertDays: (days: number) => void;
-
-    setDefaultViewMode: (mode: SettingsV1["defaultViewMode"]) => void;
-    setDefaultSortKey: (key: SettingsV1["defaultSortKey"]) => void;
-    setDefaultSortOrder: (order: SettingsV1["defaultSortOrder"]) => void;
-  };
-
-  // ✅ 這裡改成 void：按一下就下載
   onExport: () => void;
 
-  // ✅ 讓 App 處理匯入
   onImport: (backup: PreparedBackup, restore: boolean) => Promise<void>;
   backupDisabled: boolean;
 
@@ -48,14 +37,12 @@ export function SettingsPage({
   storeName: string;
   itemsCount: { active: number; trash: number; total: number };
 }) {
-  // ✅ import confirm dialog state
   const [pending, setPending] = useState<{ name: string; data: PreparedBackup } | null>(null);
   const [restore, setRestore] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
 
-  // ✅ 為了能清掉 input value（避免同一檔案重選不觸發 onChange）
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   function closeImportConfirm() {
@@ -94,24 +81,8 @@ export function SettingsPage({
       {error && <Alert severity="error">{error}</Alert>}
       <SettingsView
         backupDisabled={busy || backupDisabled}
-        themeMode={settings.themeMode}
-        onToggleTheme={() =>
-          actions.setThemeMode(
-            settings.themeMode === "light" ? "dark" : "light"
-          )
-        }
-        showWeekdayInDayPicker={settings.showWeekdayInDayPicker}
-        onChangeShowWeekdayInDayPicker={actions.setShowWeekdayInDayPicker}
-        statusWindowDays={settings.statusWindowDays}
-        onChangeStatusWindowDays={actions.setStatusWindowDays}
-        alertDays={settings.alertDays}
-        onChangeAlertDays={actions.setAlertDays}
-        defaultViewMode={settings.defaultViewMode}
-        onChangeDefaultViewMode={actions.setDefaultViewMode}
-        defaultSortKey={settings.defaultSortKey}
-        onChangeDefaultSortKey={actions.setDefaultSortKey}
-        defaultSortOrder={settings.defaultSortOrder}
-        onChangeDefaultSortOrder={actions.setDefaultSortOrder}
+        settings={settings}
+        actions={actions}
         onExport={onExport}
         onImportClick={() => importInputRef.current?.click()}
         origin={origin}

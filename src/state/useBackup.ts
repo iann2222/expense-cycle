@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import type { BackupV2, PreparedBackup } from "../utils/backup";
 import type { TagSettings } from "../types/tags";
-import type { SettingsV1 } from "./useSettings";
+import type { SettingsV1 } from "../types/settings";
 import { todayISO_UTC8 } from "../utils/dates";
 import { DB_NAME, STORE_NAME } from "../storage/database";
 

@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useModalBackHandler } from "../state/useModalBackHandler";
-import type { DefaultViewMode } from "../state/useSettings";
+import type { ViewMode } from "../types/settings";
 import type { SubscriptionItem } from "../types/models";
 
 import { useState } from "react";
@@ -31,7 +31,7 @@ export function TrashView({
   onRemoveForever,
 }: {
   items: SubscriptionItem[];
-  viewMode: DefaultViewMode;
+  viewMode: ViewMode;
   onRestore: (id: string) => void;
   onRemoveForever: (id: string) => Promise<void>;
 }) {
