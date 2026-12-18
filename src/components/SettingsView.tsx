@@ -216,7 +216,7 @@ export function SettingsView({
       <Card variant="outlined">
         <CardContent>
           <Typography variant="h6">聲明</Typography>
-          <Stack divider={<Divider />} spacing={1} sx={{ mt: 1 }}>
+          <Stack spacing={1} sx={{ mt: 1 }}>
             {notices.map(([title, description]) => (
               <Box key={title}>
                 <Typography variant="subtitle2">{title}</Typography>
