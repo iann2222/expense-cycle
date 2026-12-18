@@ -17,7 +17,7 @@ import {
 import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded";
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import type { SubscriptionItem } from "../types/models";
-import { pickReadableTextColor } from "../utils/colors";
+import { getTagColor, pickReadableTextColor } from "../utils/colors";
 
 export function ItemCard({
   item,
@@ -103,7 +103,7 @@ export function ItemCard({
                   }}
                 >
                   {(item.tags || []).slice(0, 3).map((t) => {
-                    const c = tagColors[t];
+                    const c = getTagColor(tagColors, t);
                     const readable = c ? pickReadableTextColor(c) : undefined;
 
                     return (

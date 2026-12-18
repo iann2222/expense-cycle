@@ -1,3 +1,5 @@
+import { changeTags, summarizeTags } from "../src/utils/tags.ts";
+import { getTagColor, pickReadableTextColor } from "../src/utils/colors.ts";
 import { createDraft, prepareItem } from "../src/utils/itemDraft.ts";
 import { prepareBackup, validateBackupPayload } from "../src/utils/backup.ts";
 import { readLegacyTags } from "../src/storage/migrations.ts";
@@ -134,4 +136,20 @@ test("編輯草稿保留短月的原始日期，單欄修改不覆寫另一欄",
   assert.equal(edited.item.dueDateISO, original.dueDateISO);
   assert.equal(edited.datesChanged, true);
   assert.throws(() => prepareItem({ ...draft, amount: "-1" }, draft, original.id, original));
+});
+
+test("標籤合併保留目標顏色、去重與補齊顯示順序", () => {
+  const tagged = { ...item, tags: ["A", "B", "C"] };
+  const settings = { tagColors: { A: "#fff", B: "#000" }, tagOrder: ["B", "A"] };
+  const next = changeTags([tagged], settings, { kind: "rename", tag: "A", to: "B" });
+  assert.deepEqual(next.tagColors, { B: "#000" });
+  assert.deepEqual(next.changes[0].tags, ["B", "C"]);
+  assert.deepEqual(summarizeTags(next.changes, next.tagOrder).order, ["B", "C"]);
+  assert.deepEqual(settings.tagOrder, ["B", "A"]);
+});
+
+test("黑白文字對比與特殊標籤名稱", () => {
+  assert.equal(pickReadableTextColor("#ffff00"), "#000000");
+  assert.equal(pickReadableTextColor("#000080ff"), "#ffffff");
+  assert.equal(getTagColor({}, "constructor"), undefined);
 });

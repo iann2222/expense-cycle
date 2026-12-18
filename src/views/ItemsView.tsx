@@ -1,6 +1,6 @@
 import type { DefaultViewMode, SettingsV1 } from "../state/useSettings";
 import type { SubscriptionItem } from "../types/models";
-import type { TagColors } from "../components/TagsView";
+import type { TagColors } from "../types/tags";
 import type { NextDates } from "../utils/sort";
 
 import {

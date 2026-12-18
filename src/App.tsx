@@ -30,7 +30,7 @@ import { compareItemsWithNext, type NextDates } from "./utils/sort";
 import { SettingsPage } from "./views/SettingsPage";
 import { expenseTotals } from "./utils/money";
 
-import { useTagOps } from "./state/useTagOps";
+import { summarizeTags } from "./utils/tags";
 import { useNowUTC8 } from "./state/useNowUTC8";
 import { ImportResultDialog } from "./components/ImportResultDialog";
 
@@ -66,7 +66,7 @@ export default function App({
     trashItems,
     add,
     update,
-    updateMany,
+    updateTags,
     softDelete,
     restore,
     removeForever,
@@ -92,30 +92,12 @@ export default function App({
     undefined,
   );
 
-  function setTagColor(tag: string, color: string) {
-    const next = { ...tagColors };
-    if (color) next[tag] = color;
-    else delete next[tag];
-    reportFailure("更新標籤顏色", updateMany([], { tagColors: next }));
-  }
-
-  function setTagOrder(order: string[]) {
-    reportFailure("更新標籤排序", updateMany([], { tagOrder: order }));
-  }
-
-  // now/time (UTC+8) (moved to hook)
   const { nowISO, timeHM } = useNowUTC8();
 
-  // tag edit ops (moved to hook)
-  const { renameTag, removeTag } = useTagOps({
-    items,
-    updateMany,
-    onRenamed: (from, to) => vs.setSelectedTags((tags) =>
-      Array.from(new Set(tags.map((tag) => tag === from ? to : tag)))
-    ),
-    tagColors,
-    tagOrder,
-  });
+  async function renameTag(tag: string, to: string) {
+    await updateTags({ kind: "rename", tag, to });
+    vs.setSelectedTags((tags) => Array.from(new Set(tags.map((t) => t === tag ? to : t))));
+  }
 
   // timezone warning (moved to hook + component)
   const tz = useTzWarningUTC8();
@@ -132,11 +114,7 @@ export default function App({
   });
 
   // tags
-  const availableTags = useMemo(() => {
-    const set = new Set<string>();
-    for (const it of activeItems) for (const t of it.tags || []) set.add(t);
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  }, [activeItems]);
+  const availableTags = useMemo(() => summarizeTags(activeItems).tags, [activeItems]);
 
   const { setSelectedTags } = vs;
   useEffect(() => {
@@ -305,10 +283,10 @@ export default function App({
               items={items}
               tagColors={tagColors}
               tagOrder={tagOrder}
-              onReorderTags={setTagOrder}
-              onSetTagColor={setTagColor}
+              onReorderTags={(order) => reportFailure("更新標籤排序", updateTags({ kind: "order", order }))}
+              onSetTagColor={(tag, color) => updateTags({ kind: "color", tag, color })}
               onRenameTag={renameTag}
-              onRemoveTag={removeTag}
+              onRemoveTag={(tag) => updateTags({ kind: "remove", tag })}
             />
           )}
 

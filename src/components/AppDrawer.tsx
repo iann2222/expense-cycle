@@ -1,6 +1,7 @@
+import { getTagColor, pickReadableTextColor } from "../utils/colors";
 import * as React from "react";
 import type { DefaultViewMode, SortKey, SortOrder } from "../state/useSettings";
-import type { TagColors } from "./TagsView";
+import type { TagColors } from "../types/tags";
 
 import {
   Accordion,
@@ -220,7 +221,7 @@ export function AppDrawer({
 
                   {availableTags.map((tag) => {
                     const selected = selectedTags.includes(tag);
-                    const color = tagColors[tag];
+                    const color = getTagColor(tagColors, tag);
 
                     return (
                       <Chip
@@ -237,7 +238,7 @@ export function AppDrawer({
                           color: selected
                             ? undefined
                             : color
-                            ? "#fff"
+                            ? pickReadableTextColor(color)
                             : undefined,
 
                           ...(selected

@@ -5,8 +5,8 @@ function clamp01(n: number) {
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  const raw = hex.replace("#", "").trim();
-  if (![3, 6].includes(raw.length)) return null;
+  if (!/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(hex)) return null;
+  const raw = hex.slice(1, 7);
 
   const full =
     raw.length === 3
@@ -28,27 +28,20 @@ export function hexToRgb(hex: string): { r: number; g: number; b: number } | nul
 export function relativeLuminance(rgb: { r: number; g: number; b: number }) {
   const srgb = [rgb.r, rgb.g, rgb.b]
     .map((v) => v / 255)
-    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    .map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
 
   return 0.2126 * srgb[0] + 0.7152 * srgb[1] + 0.0722 * srgb[2];
 }
 
 export function pickReadableTextColor(bg: string) {
-  let c = bg.replace("#", "");
+  const rgb = hexToRgb(bg);
+  if (!rgb) return undefined;
+  const luminance = relativeLuminance(rgb);
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
+}
 
-  if (c.length === 3) {
-    c = c.split("").map((x) => x + x).join("");
-  }
-
-  const r = parseInt(c.substring(0, 2), 16);
-  const g = parseInt(c.substring(2, 4), 16);
-  const b = parseInt(c.substring(4, 6), 16);
-
-  // 
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-
-  // 根據亮度調整文字顏色，門檻值可依喜好調整
-  return brightness > 160 ? "#000000" : "#ffffff";
+export function getTagColor(colors: Record<string, string>, tag: string) {
+  return Object.hasOwn(colors, tag) ? colors[tag] : undefined;
 }
 
 // 輕微調整亮度：amount -1..+1（hover 用）

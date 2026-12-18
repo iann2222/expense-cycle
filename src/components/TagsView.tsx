@@ -17,12 +17,12 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import type { SubscriptionItem } from "../types/models";
-import { pickReadableTextColor, shiftRgb } from "../utils/colors";
+import type { TagColors } from "../types/tags";
+import { SortableTagRow } from "./SortableTagRow";
+import { getTagColor, pickReadableTextColor, shiftRgb } from "../utils/colors";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 
 import DragHandleIcon from "@mui/icons-material/DragHandle";
-import type { DraggableSyntheticListeners } from "@dnd-kit/core";
 
 import {
   DndContext,
@@ -36,74 +36,10 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
-  useSortable,
   verticalListSortingStrategy,
   arrayMove,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-
-export type TagColors = Record<string, string>;
-
-function countTags(items: SubscriptionItem[]) {
-  const map = new Map<string, number>();
-  for (const it of items) {
-    for (const t of it.tags || []) map.set(t, (map.get(t) || 0) + 1);
-  }
-  return map;
-}
-
-function SortableTagRow({
-  id,
-  children,
-}: {
-  id: string;
-  children: (args: {
-    setActivatorNodeRef: (node: HTMLElement | null) => void;
-    listeners?: DraggableSyntheticListeners;
-    attributes: Record<string, any>;
-    isDragging: boolean;
-  }) => React.ReactNode;
-}) {
-  const {
-    setNodeRef,
-    setActivatorNodeRef,
-    attributes,
-    listeners,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  return (
-    <Box
-      ref={setNodeRef}
-      style={style}
-      sx={{
-        ...(isDragging
-          ? {
-              bgcolor: "background.paper",
-              borderRadius: 1,
-              boxShadow: 3,
-            }
-          : {}),
-      }}
-    >
-      {children({
-        setActivatorNodeRef,
-        listeners, // ✅ 直接傳下去（可為 undefined）
-        attributes: attributes as Record<string, any>,
-        isDragging,
-      })}
-    </Box>
-  );
-}
-
 const COLOR_PRESETS = [
   "#E64755",
   "#1C99FF",
@@ -116,7 +52,7 @@ const COLOR_PRESETS = [
 ] as const;
 
 export function TagsView({
-  items,
+  countMap,
   tagColors,
   tagOrder,
   onReorderTags,
@@ -124,18 +60,17 @@ export function TagsView({
   onRenameTag,
   onRemoveTag,
 }: {
-  items: SubscriptionItem[];
+  countMap: Map<string, number>;
   tagColors: TagColors;
 
   tagOrder: string[];
   onReorderTags: (next: string[]) => void;
 
-  onSetTagColor: (tag: string, color: string) => void;
+  onSetTagColor: (tag: string, color: string) => Promise<void>;
   onRenameTag: (oldTag: string, newTag: string) => Promise<void>;
   onRemoveTag: (tag: string) => Promise<void>;
 }) {
   const theme = useTheme();
-  const countMap = React.useMemo(() => countTags(items), [items]);
 
   // 依 tagOrder 決定顯示順序（拖動排序的來源）
   const rows = React.useMemo(() => {
@@ -178,6 +113,19 @@ export function TagsView({
     setNewName(tag);
     setError("");
     setOpen(true);
+  }
+
+  async function setColor(color: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onSetTagColor(currentTag, color);
+    } catch (error) {
+      setError("更新標籤顏色失敗：" + String(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function doRename() {
@@ -265,7 +213,7 @@ export function TagsView({
                 strategy={verticalListSortingStrategy}
               >
                 {rows.map(({ tag, count }) => {
-                  const color = tagColors[tag];
+                  const color = getTagColor(tagColors, tag);
                   const readable = color
                     ? pickReadableTextColor(color)
                     : undefined;
@@ -393,7 +341,7 @@ export function TagsView({
             sx={{ mt: 1, flexWrap: "wrap", rowGap: 1 }}
           >
             {COLOR_PRESETS.map((c) => {
-              const selected = tagColors[currentTag] === c;
+              const selected = getTagColor(tagColors, currentTag) === c;
               const textColor = pickReadableTextColor(c);
 
               const baseOpacity = selected ? 1 : 0.92;
@@ -407,7 +355,8 @@ export function TagsView({
                 <Chip
                   key={c}
                   label={selected ? "✓" : " "}
-                  onClick={() => onSetTagColor(currentTag, c)}
+                  disabled={busy}
+                  onClick={() => setColor(c)}
                   sx={{
                     bgcolor: c,
                     color: textColor,
@@ -437,7 +386,8 @@ export function TagsView({
             <Chip
               label="清除顏色"
               variant="outlined"
-              onClick={() => onSetTagColor(currentTag, "")}
+              disabled={busy}
+                  onClick={() => setColor("")}
               sx={{
                 height: 32,
                 borderRadius: 999,

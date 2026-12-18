@@ -1,3 +1,5 @@
+import type { TagChange } from "../utils/tags";
+import { persistTagChange } from "../storage/expenseRepository";
 import { useEffect, useMemo, useState } from "react";
 import type { SubscriptionItem } from "../types/models";
 import type { TagSettings } from "../types/tags";
@@ -50,9 +52,9 @@ export function useItems() {
     setItems((prev) => prev.map((x) => (x.id === item.id ? item : x)));
   }
 
-  async function updateMany(changes: SubscriptionItem[], nextTags: Partial<TagSettings>) {
-    await writeBatch(changes, nextTags);
-    setTags((prev) => ({ ...prev, ...nextTags }));
+  async function updateTags(change: TagChange) {
+    const { changes, tagColors, tagOrder } = await persistTagChange(change);
+    setTags({ tagColors, tagOrder });
     if (!changes.length) return;
     const byId = new Map(changes.map((item) => [item.id, item]));
     setItems((prev) => prev.map((item) => byId.get(item.id) ?? item));
@@ -108,7 +110,7 @@ export function useItems() {
 
     add,
     update,
-    updateMany,
+    updateTags,
     softDelete,
     restore,
     removeForever,
