@@ -19,6 +19,14 @@ import type {
   ThemeMode,
 } from "../state/useSettings";
 
+const notices = [
+  ["時區限制", "本應用目前只支援 UTC+8（Asia/Taipei）。如裝置時區不屬此時區，計算與顯示仍均以 UTC+8 為準。"],
+  ["週期限制", "本應用目前只支援以月 / 年為單位的週期。"],
+  ["日期推算", "可繳日與截止日各依原設定日期推算。若當月無對應日期，暫取月底。例如每月 31 日在二月為 28 或 29 日，三月恢復為 31 日。"],
+  ["金額換算", "總計先加總，再四捨五入顯示，因此可能與畫面上逐筆金額的加總略有差異。"],
+  ["回收桶", "移除後完整保留後續 30 天，超過期限後於下次啟動時清除。匯入備份時，回收桶項目會重新保留 30 天。"],
+] as const;
+
 export function SettingsView({
   themeMode,
   onToggleTheme,
@@ -264,21 +272,16 @@ export function SettingsView({
       <Card variant="outlined">
         <CardContent>
           <Typography variant="h6">聲明</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            時區限制：本應用目前只支援 UTC+8（Asia/Taipei）。如裝置時區不屬此時區，計算與顯示仍均以 UTC+8 為準。
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            週期限制：本應用目前只支援以月 / 年為單位的週期。
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            日期推算：可繳日與截止日各依原設定日期推算。若當月無對應日期，暫取月底。例如每月 31 日在二月為 28 或 29 日，三月恢復為 31 日。
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            金額換算：總計先加總，再四捨五入顯示，因此可能與畫面上逐筆金額的加總略有差異。
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            回收桶：移除後完整保留後續 30 天，超過期限後於下次啟動時清除。匯入備份時，回收桶項目會重新保留 30 天。
-          </Typography>
+          <Stack divider={<Divider />} spacing={1} sx={{ mt: 1 }}>
+            {notices.map(([title, description]) => (
+              <Box key={title}>
+                <Typography variant="subtitle2">{title}</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {description}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
         </CardContent>
       </Card>
 
@@ -287,25 +290,12 @@ export function SettingsView({
         <CardContent>
           <Typography variant="h6">資料</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            項目與標籤儲存在本機 IndexedDB，偏好設定儲存在 localStorage。資料依瀏覽器與網站來源分開保存。
+            資料僅儲存在本機瀏覽器。清除網站資料可能導致紀錄遺失，建議定期匯出備份。
           </Typography>
-
-          <Divider sx={{ my: 2 }} />
-
-          <Typography variant="body2" color="text.secondary">
-            來源：{origin}
+          <Divider sx={{ my: 1.5 }} />
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            筆數：全部 {itemsCount.total}（使用中 {itemsCount.active} | 回收桶 {itemsCount.trash}）
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            IndexedDB：{dbName} / {storeName}
-          </Typography>
-
-          <Box sx={{ mt: 1 }}>
-            <Typography variant="body2" color="text.secondary">
-              筆數：全部 {itemsCount.total}（使用中 {itemsCount.active} | 回收桶 {itemsCount.trash}）
-            </Typography>
-          </Box>
-
-          <Divider sx={{ my: 2 }} />
 
           <Stack direction="row" spacing={1}>
             <Button disabled={backupDisabled} variant="outlined" onClick={onExport}>
@@ -318,12 +308,18 @@ export function SettingsView({
         </CardContent>
       </Card>
 
-      {/* 版本 */}
+      {/* 系統資訊 */}
       <Card variant="outlined">
-        <CardContent>
-          <Typography variant="h6">版本</Typography>
+        <CardContent sx={{ overflowWrap: "anywhere" }}>
+          <Typography variant="h6">系統資訊</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             建置對應 commit SHA：{__APP_VERSION__}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            網站來源：{origin}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            IndexedDB：{dbName} / {storeName}
           </Typography>
         </CardContent>
       </Card>
