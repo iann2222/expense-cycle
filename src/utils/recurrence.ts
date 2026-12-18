@@ -8,11 +8,9 @@ import { daysInMonth, isISODate, parseISO, toISO, type ISODate } from "./dates.t
  */
 export function addMonthsClamped(iso: string, months: number): ISODate {
   const { y, m, d } = parseISO(iso);
-  const base = new Date(y, m - 1, 1);
-  base.setMonth(base.getMonth() + months);
-
-  const ny = base.getFullYear();
-  const nm = base.getMonth() + 1;
+  const index = m - 1 + months;
+  const ny = y + Math.floor(index / 12);
+  const nm = ((index % 12) + 12) % 12 + 1;
   const nd = Math.min(d, daysInMonth(ny, nm));
   return toISO(ny, nm, nd);
 }
@@ -34,23 +32,18 @@ export function nextOccurrenceISO(
   if (!isISODate(anchorISO)) return fromISO as ISODate;
   if (!isISODate(fromISO)) return anchorISO as ISODate;
 
-  let cur = anchorISO as ISODate;
+  if (anchorISO >= fromISO) return anchorISO;
+  const n = periodsBetween(anchorISO, fromISO, cycle);
+  const candidate = addCycleClamped(anchorISO, cycle, n);
+  return candidate >= fromISO ? candidate : addCycleClamped(anchorISO, cycle, n + 1);
+}
 
-  // 如果 anchor 已經在 from 之後（或相等），直接用
-  if (cur >= (fromISO as ISODate)) return cur;
-
-  // 否則依 cycle 往後推到 >= from
-  // 為避免極端資料造成無窮迴圈，加上合理上限
-  for (let i = 0; i < 2400; i++) {
-    cur =
-      cycle === "monthly"
-        ? addMonthsClamped(cur, 1)
-        : addYearsClamped(cur, 1);
-
-    if (cur >= (fromISO as ISODate)) return cur;
-  }
-
-  return cur;
+// 每次從原始日期推算，短月份不改變後續期別的日期。
+function periodsBetween(anchor: string, target: string, cycle: SubscriptionItem["cycle"]) {
+  const a = parseISO(anchor);
+  const b = parseISO(target);
+  const years = b.y - a.y;
+  return cycle === "monthly" ? years * 12 + b.m - a.m : years;
 }
 
 function addCycleClamped(
@@ -59,7 +52,6 @@ function addCycleClamped(
   n: number
 ): ISODate {
   if (n === 0) return iso as ISODate;
-  // Date#setMonth 支援負數月份，因此 addMonthsClamped/addYearsClamped 也自然支援 n < 0。
   return cycle === "monthly" ? addMonthsClamped(iso, n) : addYearsClamped(iso, n);
 }
 
@@ -80,39 +72,10 @@ export function computeNextDates(item: SubscriptionItem, fromISO: string) {
     return { nextPayable: f, nextDue: f };
   }
 
-  const cycle = item.cycle;
-
-  // 先用 due 當作「期別」的 anchor
-  let due = item.dueDateISO as ISODate;
-
-  // 把 due 推到「>= fromISO 的第一個 due」（找到目前/下一期的截止日）
-  // 注意：若 fromISO <= due，代表我們仍在 due 所代表的這一期
-  if (fromISO > due) {
-    for (let i = 0; i < 2400; i++) {
-      due = addCycleClamped(due, cycle, 1);
-      if (fromISO <= due) break;
-    }
-  }
-
-  // payable 對齊：找「<= due 的最近一次 payable」
-  let payable = item.payableFromISO as ISODate;
-
-  if (payable > due) {
-    // payable 不應該在 due 之後；往回一個週期直到 <= due
-    // 可能來自匯入/手動輸入不乾淨資料：這樣能把 payable 對齊回 due 所在期別
-    for (let i = 0; i < 2400 && payable > due; i++) {
-      payable = addCycleClamped(payable, cycle, -1);
-    }
-  }
-
-  // 用「往後推」找到 <= due 的最大 payable
-  // 也就是：一直推，直到下一次推就會超過 due
-  for (let i = 0; i < 2400; i++) {
-    const next = addCycleClamped(payable, cycle, 1);
-    if (next <= due) payable = next;
-    else break;
-  }
-
-  // 最後得到的 payable/due 就是「目前應該顯示的本期」
-  return { nextPayable: payable, nextDue: due };
+  const { cycle, payableFromISO } = item;
+  const nextDue = nextOccurrenceISO(item.dueDateISO, cycle, fromISO);
+  const n = periodsBetween(payableFromISO, nextDue, cycle);
+  const candidate = addCycleClamped(payableFromISO, cycle, n);
+  const nextPayable = candidate <= nextDue ? candidate : addCycleClamped(payableFromISO, cycle, n - 1);
+  return { nextPayable, nextDue };
 }

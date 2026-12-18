@@ -383,8 +383,8 @@ export function ItemDialog({
       amount: Number(amount) || 0,
       currency: "TWD",
       cycle,
-      payableFromISO: applyDates ? payableFromISO : basePayable,
-      dueDateISO: applyDates ? dueDateISO : baseDue,
+      payableFromISO: applyDates && payableFromISO !== baselineDatesRef.current.payable ? payableFromISO : basePayable,
+      dueDateISO: applyDates && dueDateISO !== baselineDatesRef.current.due ? dueDateISO : baseDue,
       paidForDueISO: initialItem?.paidForDueISO,
       paymentMethod: paymentMethod.trim(),
       needsAttention,
@@ -490,6 +490,9 @@ export function ItemDialog({
   useModalBackHandler(dateConfirmOpen, () => setDateConfirmOpen(false));
   useModalBackHandler(trashConfirmOpen, () => setTrashConfirmOpen(false));
 
+  const showDateRule = [payableFromISO, dueDateISO, initialItem?.payableFromISO, initialItem?.dueDateISO]
+    .some((iso) => iso && (cycle === "monthly" ? Number(iso.slice(-2)) >= 29 : iso.endsWith("-02-29")));
+
   const isEdit = !!initialItem;
   const shouldAutoSelectName = !isMobile && name.trim() === "(未命名)";
 
@@ -571,6 +574,11 @@ export function ItemDialog({
               onChangeISO={setDueDateISO}
               showWeekdayInDayPicker={showWeekdayInDayPicker}
             />
+            {showDateRule && (
+              <Typography variant="caption" color="text.secondary">
+                若當月無對應日期，則以月底計算，後續週期仍依原設定日期推算。
+              </Typography>
+            )}
 
             <Divider />
 

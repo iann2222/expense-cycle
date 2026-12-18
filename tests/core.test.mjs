@@ -52,3 +52,18 @@ test("清除時保護未刪除與日期異常的項目", () => {
   assert.equal(shouldPurge({ ...item, purgeAfterISO: trash.purgeAfterISO }, "2026-02-01"), false);
   assert.equal(shouldPurge({ ...trash, purgeAfterISO: "123" }, "2026-02-01"), false);
 });
+
+test("短月份後分別恢復可繳日與截止日", () => {
+  const rent = { ...item, payableFromISO: "2026-01-30", dueDateISO: "2026-01-31" };
+  assert.equal(computeNextDates(rent, "2026-02-01").nextDue, "2026-02-28");
+  assert.deepEqual(computeNextDates(rent, "2026-03-01"), {
+    nextPayable: "2026-03-30", nextDue: "2026-03-31",
+  });
+  assert.equal(computeNextDates(rent, "2026-04-01").nextDue, "2026-04-30");
+});
+
+test("閏年恢復 2 月 29 日", () => {
+  const fee = { ...item, cycle: "yearly", dueDateISO: "2024-02-29" };
+  assert.equal(computeNextDates(fee, "2025-01-01").nextDue, "2025-02-28");
+  assert.equal(computeNextDates(fee, "2028-01-01").nextDue, "2028-02-29");
+});
