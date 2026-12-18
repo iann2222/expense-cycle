@@ -1,367 +1,63 @@
 # ExpenseCycle 專案架構與檔案職責
 
-本文件說明 ExpenseCycle 的核心架構、資料流與檔案責任邊界。
-專案會持續擴充（PWA、分析報表、標籤等），但應維持清楚分工，避免 App.tsx 成為超大型混合檔。
+## 程式入口
 
----
+- `src/main.tsx`：掛載 React、載入全域樣式並註冊 PWA Service Worker。
+- `src/Root.tsx`：讀取偏好、建立 MUI 主題與全域 Dialog 樣式，顯示偏好儲存錯誤。
+- `src/App.tsx`：組合 AppBar、AppDrawer、頁面與對話框，串接資料和操作，不直接建立 IndexedDB 交易。
 
-## 架構總覽（分層概念）
+## 模組邊界
 
-ExpenseCycle 主要分成以下幾層：
+以下路徑相對於 `src/`。
 
-### 1) Global Layer（全域層）
-負責：React 掛載、ThemeProvider、全域主題與 Css baseline / styles 等初始化。
+| 目錄 | 職責 |
+| --- | --- |
+| types | models、tags、settings 定義跨層共用型別，不依賴 React。 |
+| utils | 純計算與輸入驗證。日期、金額、標籤及備份規則可獨立測試。 |
+| storage | IndexedDB 連線、升級、交易和偏好存取。 |
+| state | Hooks 管理載入、使用者互動、非同步操作與 React 狀態。 |
+| views | ItemsView、TrashView、TagsPage、SettingsPage、AnalysisPage 串接各頁資料和互動。 |
+| components | 表單、選單、卡片與對話框等 UI。透過 props 回報動作，不直接操作資料庫。 |
 
-### 2) App Shell（應用骨架）
-負責：AppBar / Drawer、主要 View 切換、把資料與 actions 串接到各頁面（views）。
-App.tsx 目標是「組裝層」，避免放進大量業務流程與工具函式。
+## 啟動與資料來源
 
-### 3) State Layer（狀態層 / Hooks）
-負責：把「資料持久化」、「使用者偏好」、「檢視狀態」、「備份/時區/時間」等各種狀態抽成 hooks。
-- Data state：與 IndexedDB 讀寫與資料策略相關
-- Preference state：與使用者偏好相關（localStorage）
-- UI/View state：與當下畫面呈現方式相關（搜尋、篩選、排序、當前頁）
+1. `storage/preferences.ts` 從 localStorage 讀取偏好，交由 `utils/settings.ts` 正規化。偏好寫入成功後，`useSettings` 才更新畫面。
+2. `useItems` 透過 `storage/expenseRepository.ts` 載入項目與標籤。`storage/database.ts` 負責開啟 expense-cycle-db（版本 2），管理 items、tagSettings 兩個儲存區。
+3. 首次升級由 `storage/migrations.ts` 讀取舊版標籤顏色與順序。正常升級成功才清除舊值。格式錯誤可重試或略過異常欄位；選擇略過會保留原始 localStorage 值，但升級完成後不再自動讀取舊值。無讀取權限時不能略過。
+4. 啟動時在同一筆讀寫交易內判斷並清除逾期回收桶項目。載入失敗時首頁可重試，停用新增和備份操作。
 
-### 4) Views（頁面層）
-負責：一個頁面所需的資料整理與版面呈現（如 Items / Trash / Settings / Analysis / Tags）。
-頁面可以組合 components，但不要直接碰 DB 實作細節。
+## 主要資料流
 
-### 5) Components（元件層）
-負責：可重用 UI，盡量呈現導向（presentational），或在明確範圍內封裝 UI 對話框（Dialogs）。
-元件不直接碰 IndexedDB；資料行為由 props 傳入。
+### 清單、日期與報表
 
-### 6) Utils（純函式層）
-負責：可重用的純計算或工具（日期、金額、排序、搜尋、週期推算、顏色、UUID）。
-應避免在 utils 內存取 React state；保持可測、可替換。
+- `useNowUTC8` 提供 UTC+8 日期與時間；`useTzWarningUTC8` 處理裝置時差提示與當日略過設定。
+- `useViewState` 管理當次搜尋、標籤篩選、排序與統計口徑。`useItemList` 先以 `recurrence.ts` 推算下次日期，再用 `search.ts` 和 `sort.ts` 產生首頁列表。回收桶另按移除日期排序。
+- `money.ts` 對首頁篩選結果計算原週期與換算總額，並提供首頁與回收桶共用的金額格式。`paymentStatus.ts` 分開計算剩餘天數提示與到期警示；已繳費僅關閉當期警示。
+- AnalysisPage 以未移除項目為基礎，排除條件只適用於報表。
 
----
+### 新增、編輯與刪除
 
-## 資料儲存與來源（簡述）
+- 每次開啟 ItemDialog 建立獨立編輯工作階段。由 `useItemForm` 管理草稿、確認與儲存狀態，`itemDraft.ts` 處理草稿轉換及驗證。未改動的日期保留原始值，避免短月推算結果覆蓋原始設定。
+- DateFieldPopover 和 TagInput 分別處理日期與標籤輸入。移至回收桶及永久刪除共用 ConfirmDialog，失敗時可查看錯誤並重試。回收桶明細唯讀。
+- `useItems` 等待交易完成後再更新項目。移除與匯入的保留期限以 UTC+8 計算，清理判斷與匯入展期見 `trash.ts`。
 
-- 訂閱/支出項目資料：IndexedDB（透過 useItems 統一管理）
-- 使用者偏好（主題、預設檢視、提醒等）：localStorage（透過 useSettings 統一管理）
-- 標籤顏色與排序：IndexedDB v2 的 tagSettings，與 items 共用交易。升級交易成功後才移除舊 localStorage 鍵。
-- 匯出/匯入：JSON 檔案（useBackup 統一包裝流程，資料來源仍來自 useItems.exportBackup / importBackupReplace）
+### 標籤管理
 
----
+- `tags.ts` 計算標籤計數、顯示順序與異動結果。TagsPage 串接 TagsView，SortableTagRow 處理拖曳列。`colors.ts` 提供顏色讀取與黑白文字對比計算。
+- `persistTagChange` 在交易內讀取最新顏色、順序；更名或移除還會讀取所有項目（含回收桶）。項目與標籤一併提交。這不代表其他分頁的畫面會即時同步。
 
-## 目錄與檔案職責（意義框架）
+### 備份與還原
 
-> 原則：檔案很多時，先看「放在哪一層」就能大概理解職責。
-> 同層的檔案，盡量維持單一責任。
+1. `useBackup` 匯出 v2 JSON，含項目、回收桶、標籤與偏好，不含永久刪除項目。
+2. SettingsPage 讀取檔案，`backup.ts` 在顯示確認視窗前驗證內容。v1 不還原偏好及排序，缺少顏色時沿用本機值。v2 嚴格驗證偏好，不套用本機設定的容錯預設值。
+3. 確認後，在同一筆 IndexedDB 交易中覆蓋項目與標籤。回收桶從匯入當天重新計算保留期限。
+4. 若選擇還原偏好，待交易成功後另寫 localStorage。這一步失敗不會回滾 IndexedDB，ImportResultDialog 會分別說明結果。
 
----
+## 返回操作與驗證
 
-# src/
+`useModalBackHandler` 與 `useViewState` 共用現有 History API 流程。優先順序為對話框、選單、子頁回首頁、首頁兩秒內連按返回退出。完整狀態機重構留待 Android PWA 實測後處理。
 
-## 1) Entry / Global
-
-### src/main.tsx
-範疇：全域初始化（Global Layer）
-- React 掛載至 #root
-- 建立 MUI Theme（通常依 settings.themeMode）
-- 提供 ThemeProvider
-- 將全域設定與 actions 傳入 App（或未來改用 Context）
-
----
-
-## 2) App Shell
-
-### src/App.tsx
-範疇：應用骨架與資料串接（App Shell）
-- AppBar / Drawer / 主要內容容器
-- View 切換與頁面導向（items / trash / settings / analysis + tags 子流程）
-- 串接各種 hooks：useItems / useSettings / useViewState / useNowUTC8 / useBackup / useTzWarningUTC8 / useTagColors / useTagOps
-- 將資料與 actions 傳給 views/components（避免把細節堆在 App）
-
----
-
-## 3) Types
-
-### src/types/models.ts
-範疇：領域模型（Domain Model）
-- SubscriptionItem 等資料結構與欄位型別
-- UI / state / utils 共用的型別契約
-- 避免同一資料結構在不同檔案被重複定義
-
----
-
-## 4) State（Hooks / 狀態層）
-
-### src/state/useItems.ts
-範疇：資料層（Data Layer，IndexedDB）
-- IndexedDB 開啟、讀寫、CRUD
-- 回收桶策略（軟刪除/還原/永久刪除 + 到期清除）
-- 匯出/匯入 payload（exportBackup / importBackupReplace）
-- 對外輸出乾淨 API（activeItems / trashItems / items / loading）
-
-### src/state/useSettings.ts
-範疇：使用者偏好（localStorage）
-- Settings schema（版本、預設值、容錯解析）
-- actions（setThemeMode、預設檢視、提醒天數等）
-- 持久化：與瀏覽器 + origin 綁定
-
-### src/state/useViewState.ts
-範疇：檢視狀態（UI/View State）
-- 當下 view、drawer open/close
-- 搜尋文字、標籤篩選、排序鍵與順序
-- 當下統計口徑（依原週期/月/年）
-- 可「回復預設」（回到 settings 的預設狀態）
-
-### src/state/useNowUTC8.ts
-範疇：時間狀態（UTC+8）
-- 提供 nowISO 與顯示用時間（每分鐘 tick + focus/visibility 補強）
-- 讓 UI 顯示「目前時間」與相關計算一致
-
-### src/state/useTzWarningUTC8.ts
-範疇：時區偵測狀態
-- 偵測裝置是否為 UTC+8（Asia/Taipei）
-- 控制提示 Dialog 開關與「今天不再提示」記錄
-
-### src/state/useTagColors.ts
-- 定義 TagSettings，驗證顏色及順序，提供舊版 localStorage 遷移工具。狀態及持久化由 useItems 管理。
-
-### src/state/useModalBackHandler.ts
-- 註冊對話框與日期選擇器，由 useViewState 優先處理最上層返回事件。
-
-### src/state/useTagOps.ts
-範疇：標籤批次操作（依 items）
-- renameTag：批次更新 items 的 tags，並同步 tagColors
-- removeTag：批次移除 items 中某 tag，並同步 tagColors
-- 放在 state 層，避免 Page/Component 自己遍歷 items 寫資料
-
-### src/state/useBackup.ts
-範疇：備份流程封裝（檔案 I/O）
-- exportToFile：把 exportBackup 包裝成下載 JSON
-- prepareBackup 驗證 v1/v2，importBackup 覆蓋項目和標籤後依選擇還原偏好。
-- 匯入結果狀態（成功/失敗訊息）統一管理，供 UI Dialog 呈現
-
----
-
-## 5) Utils（純函式）
-
-### src/utils/dates.ts
-- UTC+8 日期/時間格式工具（例如 todayISO_UTC8、12 小時制顯示等）
-
-### src/utils/money.ts
-- expenseTotals 先分別加總月費與年費，再換算。首頁和分析頁共用計算，formatNTD 才四捨五入。
-
-### src/utils/recurrence.ts
-- 逐欄依原始日期與期數計算本期可繳日、截止日，短月只調整當期。ItemDialog 僅在明確修改日期時更新對應基準。
-
-### src/utils/search.ts
-- 搜尋匹配（名稱/標籤/備註等）
-
-### src/utils/sort.ts
-- 排序比較器（包含 nextDates 對齊策略）
-
-### src/utils/uuid.ts
-- safeUUID fallback（避免部分手機/WebView 不支援 crypto.randomUUID）
-
-### src/utils/colors.ts
-- 顏色輔助（文字可讀性計算、hover 色位移等）
-- 讓標籤顏色/顯示策略集中管理，避免散在各元件
-
----
-
-## 6) Views（頁面層）
-
-### src/views/ItemsView.tsx
-- 首頁清單頁呈現（總計、卡片列表、FAB 新增）
-- 接收可見 items、nextDateMap、settings、tagColors 等，組合 ItemCard
-
-### src/views/TrashView.tsx
-- 回收桶頁（唯讀明細 + 按刪除時間排序 + 還原/永久刪除）
-
-### src/views/TagsPage.tsx
-- 標籤管理頁容器（承接 items/tagColors 與操作，轉交給 TagsView）
-- Page 負責串接資料，View 元件負責 UI 細節
-
-### src/views/SettingsPage.tsx
-- 設定頁容器（承接 settings/actions、備份匯入匯出、資料來源資訊）
-- 內部使用 SettingsView 呈現
-
-### src/views/AnalysisPage.tsx
-- 分析報表頁（目前先做基礎項目分佈；未來可擴充標籤統計）
-
----
-
-## 7) Components（可重用 UI）
-
-### src/components/AppDrawer.tsx
-- 左側選單（導覽 + 首頁工具的 accordion：搜尋/篩選/排序/口徑）
-- Drawer 只負責 UI 與互動，不負責資料來源與業務策略
-
-### src/components/ItemCard.tsx
-- 單一項目卡片呈現（名稱、日期、標籤、到期狀態、已繳費確認等）
-- 點擊卡片進入編輯（由上層控制）
-
-### src/components/ItemDialog.tsx
-- 新增/編輯對話框（表單、驗證、日期選擇器、dirty 確認等）
-- 不直接寫 DB：透過 onSubmit / onMoveToTrash 等 props
-
-### src/components/SettingsView.tsx
-- 設定頁內容 UI（切換主題、預設檢視/排序、顯示資料來源、匯入匯出入口）
-- 實際行為由 SettingsPage / App 提供
-
-### src/components/TagsView.tsx
-- 標籤管理 UI（顏色選擇、改名、移除確認）
-- 顏色策略透過 utils/colors.ts 統一，避免重複判斷
-
-### src/components/ImportResultDialog.tsx
-- 匯入結果 UI 對話框（成功/失敗顯示）
-
-### src/components/TzWarningDialog.tsx
-- 時區提示 UI 對話框（只支援 UTC+8 的提醒）
-
----
-
-# 典型資料流範例（重要）
-
-本區列出幾個專案中最常見、也最具有代表性的資料流，協助理解目前架構的設計意圖。
-
----
-
-## ① 新增 / 編輯項目
-
-### 流程
-
-使用者操作
-- ItemCard / FAB 點擊
-- App.tsx 開啟 ItemDialog
-- ItemDialog 編輯表單狀態（本地 state）
-- 使用者按「儲存」
-- 呼叫 onSubmit(item)
-- App.tsx
-- useItems.add(item) 或 useItems.update(item)
-- IndexedDB 寫入
-- useItems state 更新
-- ItemsView 重新渲染
-- ItemCard 列表更新
-
-### 設計重點
-
-- ItemDialog 不知道資料存在 IndexedDB
-- App 負責決定「這是新增還是更新」
-- useItems 是唯一實際操作資料庫的地方
-
----
-
-## ② 首頁搜尋 / 篩選 / 排序
-
-### 流程
-
-使用者操作 Drawer（搜尋 / 點標籤 / 改排序）
-- useViewState 更新（searchText / selectedTags / sortKey...）
-- App.tsx useMemo
-- visibleActiveItems 重新計算
-- ItemsView 重新 render
-
-### 設計重點
-
-- useViewState 只負責「UI 狀態」
-- utils/search.ts、utils/sort.ts 為純計算
-- 不影響資料本體（items 不變）
-
----
-
-## ③ 週期推算（下一次可繳日 / 截止日）
-
-### 流程
-
-useNowUTC8 提供 todayISO
-- App.tsx useMemo
-- 對每個 activeItems 呼叫 computeNextDates
-- 產生 nextDateMap
-- 傳入 ItemsView / ItemCard
-- 卡片顯示下一期日期與到期狀態
-
-### 設計重點
-
-- recurrence.ts 為純引擎，不存任何狀態
-- App 統一計算，避免每張卡片各自算一遍
-
----
-
-## ④ 標籤管理（改名 / 移除）
-
-### 流程（改名為例）
-
-使用者在 TagsView 輸入新名稱
-- TagsPage 呼叫 onRenameTag
-- useTagOps.renameTag
-- useItems.updateMany 將受影響項目、顏色和順序在單一交易中更新
-- useItems state 更新並同步首頁篩選
-- ItemsView / TagsView / Drawer 同步刷新
-
-### 設計重點
-
-- 標籤不是獨立表，而是「依附於 items」
-- useTagOps 封裝批次資料異動
-- UI 層不自己遍歷 items 寫 DB
-
----
-
-## ⑤ 設定與主題切換
-
-### 流程
-
-使用者在 SettingsView 切換主題
-- 呼叫 useSettings.actions.setThemeMode
-- localStorage 儲存
-- main.tsx / App 接收新的 settings
-- ThemeProvider 重建 theme
-- 全站即時切換
-
-### 設計重點
-
-- useSettings 是偏好唯一來源
-- UI 不自己碰 localStorage
-
----
-
-## ⑥ 匯出 / 匯入備份
-
-### 匯出流程
-
-使用者點「匯出」
-- SettingsPage 呼叫 useBackup.exportToFile
-- useItems.exportBackup 取得資料
-- useBackup 合併含標籤顏色與排序的 v2 payload 及偏好設定
-- 建立 JSON 檔下載
-
-### 匯入流程
-
-使用者選檔
-- SettingsPage 解析 JSON，prepareBackup 驗證版本、項目、標籤與偏好
-- 顯示覆蓋確認，只有 v2 提供偏好還原選項（預設勾選）
-- importBackupReplace 重算回收桶期限，保留原始刪除日
-- 同一筆交易覆蓋 items 與備份提供的 tagSettings，成功後才更新 React state
-- 視選擇寫入 localStorage 偏好，若失敗則單獨提示
-- 返回首頁
-
-### 設計重點
-
-- useBackup 管流程與風險提示
-- useItems 管資料庫策略
-- UI 只處理互動
-
-
----
-
-## 放置原則（後續擴充時遵循）
-
-- 「資料策略 / 持久化 / 匯入匯出」：優先放 state（useItems / useBackup）
-- 「使用者偏好」：放 useSettings（localStorage + schema）
-- 「當下畫面狀態」：放 useViewState（搜尋/篩選/排序/口徑）
-- 「純計算」：放 utils（可測、可重用）
-- 「頁面容器」：放 views（負責串接資料與版面）
-- 「可重用 UI 元件」：放 components（不直接碰 DB）
-
----
-
-## 實作進度與後續擴充
-
-- 已完成 PWA、標籤拖曳排序與設定頁建置 SHA 顯示。
-- 分析報表進階：加入標籤統計與更多圖表
+- `npm test`：執行 `tests/core.test.mjs`，驗證純邏輯與舊資料解析，不會操作使用者的資料庫。
+- `npm run lint` 和 `npm run build`：檢查靜態規則、型別與打包。
+- 瀏覽器整合驗證應使用獨立測試資料，涵蓋舊版升級、交易失敗、匯入還原、短月編輯與連續標籤操作。Android 安裝版另測返回順序與退出。
 
