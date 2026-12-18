@@ -150,7 +150,7 @@ export function AnalysisPage({ items }: { items: SubscriptionItem[] }) {
             </Stack>
           ) : (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              可在下方列表直接排除/加入某個項目，僅影響本頁統計。
+              可在下方列表直接排除 / 加入某個項目，僅影響本頁統計。
             </Typography>
           )}
         </CardContent>
