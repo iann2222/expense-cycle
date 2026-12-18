@@ -86,6 +86,7 @@ export default function App({
   }, []);
 
   // dialog state
+  const [session, setSession] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<SubscriptionItem | undefined>(
     undefined,
@@ -330,10 +331,12 @@ export default function App({
               onChangeViewMode={vs.changeViewMode}
               onClickItem={(it) => {
                 setEditing(it);
+                setSession((id) => id + 1);
                 setDialogOpen(true);
               }}
               onAdd={() => {
                 setEditing(undefined);
+                setSession((id) => id + 1);
                 setDialogOpen(true);
               }}
               onMarkPaid={(id, dueISO) => {
@@ -351,7 +354,7 @@ export default function App({
               items={visibleTrashItems}
               viewMode={vs.viewMode}
               onRestore={(id) => reportFailure("還原", restore(id))}
-              onRemoveForever={(id) => reportFailure("永久刪除", removeForever(id))}
+              onRemoveForever={removeForever}
             />
           )}
 
@@ -376,16 +379,14 @@ export default function App({
       </Box>
 
       <ItemDialog
+        key={session}
         open={dialogOpen}
         initialItem={editing}
         onClose={() => setDialogOpen(false)}
         showWeekdayInDayPicker={settings.showWeekdayInDayPicker}
         nowISO={nowISO}
         onSubmit={async (item) => {
-          if (editing?.deletedAtISO) {
-            item.deletedAtISO = editing.deletedAtISO;
-            item.purgeAfterISO = editing.purgeAfterISO;
-          }
+
           if (editing) await update(item);
           else await add(item);
         }}

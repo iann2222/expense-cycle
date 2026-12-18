@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useModalBackHandler } from "../state/useModalBackHandler";
 import type { DefaultViewMode } from "../state/useSettings";
 import type { SubscriptionItem } from "../types/models";
@@ -32,7 +33,7 @@ export function TrashView({
   items: SubscriptionItem[];
   viewMode: DefaultViewMode;
   onRestore: (id: string) => void;
-  onRemoveForever: (id: string) => void;
+  onRemoveForever: (id: string) => Promise<void>;
 }) {
   const [pendingRemove, setPendingRemove] = useState<SubscriptionItem | null>(
     null,
@@ -40,7 +41,6 @@ export function TrashView({
   const [viewingItem, setViewingItem] = useState<SubscriptionItem | null>(null);
   const [viewingOpen, setViewingOpen] = useState(false);
 
-  useModalBackHandler(!!pendingRemove, () => setPendingRemove(null));
   useModalBackHandler(viewingOpen, () => setViewingOpen(false));
 
   return (
@@ -107,34 +107,13 @@ export function TrashView({
         );
       })}
 
-      <Dialog
-        open={!!pendingRemove}
+      <ConfirmDialog open={!!pendingRemove} title="確定永久刪除？" action="永久刪除"
+        message="永久刪除後將「無法復原」，請小心確認！"
         onClose={() => setPendingRemove(null)}
-        fullWidth
-        maxWidth="xs"
-      >
-        <DialogTitle>確定永久刪除？</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary">
-            永久刪除後將「無法復原」，請小心確認！
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPendingRemove(null)}>取消</Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={() => {
-              if (!pendingRemove) return;
-              onRemoveForever(pendingRemove.id);
-              setPendingRemove(null);
-            }}
-            autoFocus
-          >
-            永久刪除
-          </Button>
-        </DialogActions>
-      </Dialog>
+        onConfirm={async () => {
+          if (pendingRemove) await onRemoveForever(pendingRemove.id);
+        }}
+      />
 
       <Dialog
         open={viewingOpen}

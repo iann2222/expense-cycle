@@ -13,3 +13,16 @@ export function validateOrder(value: unknown): string[] {
   }
   return Array.from(new Set(value));
 }
+
+export function uniqTags(tags: string[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of tags) {
+    const v = t.trim();
+    if (!v) continue;
+    if (seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}

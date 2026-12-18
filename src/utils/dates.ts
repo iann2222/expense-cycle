@@ -67,3 +67,17 @@ export function addDaysISO_UTC8(iso: string, days: number) {
     day: "2-digit",
   }).format(new Date(next));
 }
+
+export function weekdayZh(iso: string) {
+  const { y, m, d } = parseISO(iso);
+
+  // 用 UTC 的中午建 Date，避免任何時區換算造成日期落在前/後一天
+  const date = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0));
+
+  const w = new Intl.DateTimeFormat("zh-TW", {
+    timeZone: TZ,
+    weekday: "short",
+  }).format(date);
+
+  return w.replace(/^週/, "");
+}

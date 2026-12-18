@@ -1,3 +1,4 @@
+import { createDraft, prepareItem } from "../src/utils/itemDraft.ts";
 import { prepareBackup, validateBackupPayload } from "../src/utils/backup.ts";
 import { readLegacyTags } from "../src/storage/migrations.ts";
 import test from "node:test";
@@ -119,4 +120,18 @@ test("選擇略過時只略過損壞設定，讀取權限錯誤仍須中止", ()
   assert.throws(() => readLegacyTags(storage));
   assert.deepEqual(readLegacyTags(storage, true), { tagColors: {}, tagOrder: ["A"] });
   assert.throws(() => readLegacyTags({ getItem() { throw Error("blocked"); } }, true));
+});
+
+test("編輯草稿保留短月的原始日期，單欄修改不覆寫另一欄", () => {
+  const original = { ...item, payableFromISO: "2026-01-30", dueDateISO: "2026-01-31" };
+  const draft = createDraft(original, "2026-02-01");
+  assert.equal(draft.dueDateISO, "2026-02-28");
+  const result = prepareItem({ ...draft, notes: " test " }, draft, original.id, original);
+  assert.equal(result.datesChanged, false);
+  assert.equal(result.item.notes, "test");
+  assert.equal(result.item.dueDateISO, original.dueDateISO);
+  const edited = prepareItem({ ...draft, payableFromISO: "2026-02-10" }, draft, original.id, original);
+  assert.equal(edited.item.dueDateISO, original.dueDateISO);
+  assert.equal(edited.datesChanged, true);
+  assert.throws(() => prepareItem({ ...draft, amount: "-1" }, draft, original.id, original));
 });
